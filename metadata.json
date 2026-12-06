@@ -1,0 +1,6 @@
+{
+  "name": "SMART PRINCE STORE",
+  "description": "Modern electronics, phones, laptops, photography cameras, camera parts, and security cameras in Kigali, Rwanda with FRW pricing and fast local delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

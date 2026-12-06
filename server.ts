@@ -1,0 +1,825 @@
+﻿import "dotenv/config";
+import dns from "node:dns";
+
+// Force reliable public DNS resolvers before any MongoDB connection runs so
+// mongodb+srv:// SRV lookups never fail on Windows or local ISP resolvers.
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
+import express, { type NextFunction, type Request, type Response } from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import type { Document } from "mongodb";
+import {
+  COLLECTIONS,
+  PRIMARY_STORE_ID,
+  getCollection,
+  initDatabase,
+  logActivity,
+  resetProductCatalog,
+  verifyPassword,
+} from "./server/db/index";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const isProd = process.env.NODE_ENV === "production";
+
+const ORDER_STATUSES = ["Confirmed", "Out for Delivery", "Delivered"] as const;
+const DELIVERY_ZONES = ["kigali-courier", "kigali-pickup", "upcountry-rwanda"] as const;
+const PAYMENT_METHODS = [
+  "Cash on Delivery",
+  "MTN MoMo on Delivery",
+  "Airtel Money on Delivery",
+] as const;
+
+const FREE_KIGALI_DELIVERY_THRESHOLD_FRW = 300000;
+const KIGALI_COURIER_FEE_FRW = 3000;
+const UPCOUNTRY_RWANDA_FEE_FRW = 7500;
+
+interface CatalogItemSummary {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  priceFrw: number;
+  stock: number;
+  description: string;
+  specs?: Record<string, string>;
+}
+
+interface ChatTurn {
+  role: "user" | "model";
+  text: string;
+}
+
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+type AsyncRoute = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
+
+function asyncHandler(fn: AsyncRoute) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+function stripMongo<T extends Document>(doc: T | null): Record<string, unknown> | null {
+  if (!doc) return null;
+  const { _id, ...rest } = doc;
+  void _id;
+  return rest;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value.trim() : fallback;
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function sanitizeSpecs(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const specs: Record<string, string> = {};
+  for (const [rawKey, rawValue] of Object.entries(value as Record<string, unknown>)) {
+    const key = rawKey.trim().slice(0, 80);
+    const val = String(rawValue ?? "").trim().slice(0, 240);
+    if (key && val) specs[key] = val;
+  }
+  return specs;
+}
+
+function normalizeImageUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const url = value.trim();
+  if (!url) return undefined;
+
+  if (url.startsWith("data:image/")) {
+    if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(url)) {
+      throw new HttpError(400, "Only PNG, JPEG, WEBP or GIF image data is supported.");
+    }
+    if (url.length > 750_000) {
+      throw new HttpError(413, "Compressed image is still too large. Please use an image under 500KB.");
+    }
+    return url;
+  }
+
+  if (url.startsWith("/")) {
+    if (url.length > 2048) throw new HttpError(400, "Image path is too long.");
+    return url;
+  }
+
+  if (!/^https?:\/\//i.test(url)) {
+    throw new HttpError(400, "Image URL must start with http(s)://, /, or be an image upload.");
+  }
+  if (url.length > 2048) throw new HttpError(400, "Image URL is too long (max 2048 characters).");
+  return url;
+}
+
+function buildProductFields(body: Record<string, unknown>, isCreate: boolean) {
+  const name = asString(body.name);
+  const brand = asString(body.brand);
+  const category = asString(body.category);
+  const priceFrw = Math.round(asNumber(body.priceFrw, 0));
+  const stock = Math.max(0, Math.round(asNumber(body.stock, 0)));
+
+  if (isCreate && !name) throw new HttpError(400, "Product name is required.");
+  if (name && name.length > 160) throw new HttpError(400, "Product name is too long.");
+  if (isCreate && !brand) throw new HttpError(400, "Product brand is required.");
+  if (isCreate && !category) throw new HttpError(400, "Product category is required.");
+  if (isCreate && (!Number.isFinite(priceFrw) || priceFrw <= 0)) {
+    throw new HttpError(400, "Price must be a positive amount in FRW.");
+  }
+
+  const fields: Record<string, unknown> = {};
+  if (name) fields.name = name;
+  if (brand) fields.brand = brand;
+  if (category) fields.category = category;
+  if (body.priceFrw !== undefined) fields.priceFrw = priceFrw;
+  if (body.stock !== undefined) fields.stock = stock;
+  if (body.featured !== undefined) fields.featured = Boolean(body.featured);
+  if (body.description !== undefined) fields.description = asString(body.description).slice(0, 4000);
+  if (body.visualPreset !== undefined) fields.visualPreset = asString(body.visualPreset, "sony-camera");
+  if (body.specs !== undefined) fields.specs = sanitizeSpecs(body.specs);
+  if (body.imageUrl !== undefined) {
+    const imageUrl = normalizeImageUrl(body.imageUrl);
+    if (imageUrl) fields.imageUrl = imageUrl;
+  }
+  return fields;
+}
+
+function generateSku(): string {
+  return `SP-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+async function nextOrderId(): Promise<string> {
+  const orders = await getCollection(COLLECTIONS.orders);
+  const count = await orders.countDocuments();
+  let candidate = 1043 + count;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const id = `SP-${candidate}`;
+    const exists = await orders.findOne({ id }, { projection: { _id: 1 } });
+    if (!exists) return id;
+    candidate += 1;
+  }
+  return `SP-${Date.now().toString().slice(-7)}`;
+}
+
+function computeDeliveryFee(zone: string, subtotalFrw: number): number {
+  if (zone === "kigali-pickup") return 0;
+  if (zone === "kigali-courier") {
+    return subtotalFrw >= FREE_KIGALI_DELIVERY_THRESHOLD_FRW ? 0 : KIGALI_COURIER_FEE_FRW;
+  }
+  return UPCOUNTRY_RWANDA_FEE_FRW;
+}
+
+function getAiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+}
+
+function formatFrw(amount: number): string {
+  return `${Math.round(amount).toLocaleString("en-US")} FRW`;
+}
+
+/**
+ * Fast, deterministic, English-only fallback used when Gemini is not configured
+ * or cannot be reached. Keeps the assistant useful and responsive.
+ */
+function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): string {
+  const query = message.toLowerCase();
+  const inStock = catalog.filter((item) => item.stock > 0);
+
+  if (/(deliver|delivery|ship|shipping|kigali|musanze|rubavu|huye|pickup)/.test(query)) {
+    return [
+      "SMART PRINCE STORE delivers locally across Rwanda, and every item is already in our Kigali inventory.",
+      "�?� Same-day courier in Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, free on orders of 300,000 FRW or more.",
+      "�?� Next-day dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza and all districts: 7,500 FRW.",
+      "�?� Free showroom pickup at KG 161 ST, KG 153 St, Kigali.",
+      "Payment is Cash on Delivery, MTN MoMo on Delivery, or Airtel Money on Delivery. Call or WhatsApp +250793863781 to confirm your order.",
+    ].join("\n");
+  }
+
+  const matched = inStock.filter((item) => {
+    const haystack = `${item.name} ${item.brand} ${item.category} ${item.description}`.toLowerCase();
+    const keywords = ["camera", "phone", "laptop", "security", "cctv", "accessor", "tablet", "ssd", "charger", "tv", "headphone", "sony", "nikon", "samsung", "apple"];
+    return keywords.some((k) => query.includes(k) && haystack.includes(k)) || query.includes(item.category.toLowerCase());
+  });
+
+  const picks = (matched.length > 0 ? matched : inStock).slice(0, 3);
+
+  if (picks.length === 0) {
+    return "I am the SMART PRINCE STORE Shopping Assistant and I answer in English only. Our catalogue is being restocked right now. Please call or WhatsApp +250793863781 and our Kigali team will help you immediately.";
+  }
+
+  const lines = picks.map(
+    (item) =>
+      `�?� ${item.name} �?" ${formatFrw(item.priceFrw)} (${item.stock} in stock, ${item.category})`,
+  );
+
+  return [
+    "I am the SMART PRINCE STORE Shopping Assistant and I answer in English only. Here are in-stock options from our Kigali showroom:",
+    ...lines,
+    "All prices are in FRW. Same-day delivery is available in Kigali, with next-day dispatch across Rwanda. Would you like help choosing between these, or shall I share delivery details?",
+  ].join("\n");
+}
+
+export async function createApp(options?: { serveFrontend?: boolean }) {
+  const app = express();
+  app.use(express.json({ limit: "2mb" }));
+
+  // ---------------------------------------------------------------------------
+  // Bootstrap / store / health
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/health",
+    asyncHandler(async (_req, res) => {
+      const store = await getCollection(COLLECTIONS.stores);
+      const count = await store.countDocuments({ id: PRIMARY_STORE_ID });
+      res.json({ ok: true, database: "smart_prince_store", storeSeeded: count > 0 });
+    }),
+  );
+
+  app.get(
+    "/api/bootstrap",
+    asyncHandler(async (_req, res) => {
+      const [stores, categories, products, orders] = await Promise.all([
+        getCollection(COLLECTIONS.stores),
+        getCollection(COLLECTIONS.categories),
+        getCollection(COLLECTIONS.products),
+        getCollection(COLLECTIONS.orders),
+      ]);
+      const [store, categoryDocs, productDocs, orderDocs] = await Promise.all([
+        stores.findOne({ id: PRIMARY_STORE_ID }),
+        categories.find({}).sort({ order: 1, name: 1 }).toArray(),
+        products.find({}).sort({ featured: -1, createdAt: -1 }).toArray(),
+        orders.find({}).sort({ createdAt: -1 }).toArray(),
+      ]);
+
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        store: stripMongo(store),
+        categories: categoryDocs.map((doc) => stripMongo(doc)),
+        products: productDocs.map((doc) => stripMongo(doc)),
+        orders: orderDocs.map((doc) => stripMongo(doc)),
+      });
+    }),
+  );
+
+  app.get(
+    "/api/store",
+    asyncHandler(async (_req, res) => {
+      const stores = await getCollection(COLLECTIONS.stores);
+      const store = await stores.findOne({ id: PRIMARY_STORE_ID });
+      res.json({ store: stripMongo(store) });
+    }),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Products
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/products",
+    asyncHandler(async (req, res) => {
+      const products = await getCollection(COLLECTIONS.products);
+      const filter: Record<string, unknown> = {};
+      const category = asString(req.query.category);
+      if (category && category !== "All") filter.category = category;
+      const docs = await products.find(filter).sort({ featured: -1, createdAt: -1 }).toArray();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ products: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.get(
+    "/api/products/:id",
+    asyncHandler(async (req, res) => {
+      const products = await getCollection(COLLECTIONS.products);
+      const product = await products.findOne({ id: req.params.id });
+      if (!product) throw new HttpError(404, "Product not found.");
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ product: stripMongo(product) });
+    }),
+  );
+
+  app.post(
+    "/api/products",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const products = await getCollection(COLLECTIONS.products);
+      const now = new Date();
+      const fields = buildProductFields(body, true);
+      const id = asString(body.id) || `sp-custom-${Date.now()}`;
+      const sku = asString(body.sku) || generateSku();
+
+      const doc = {
+        id,
+        sku,
+        name: fields.name,
+        brand: fields.brand,
+        category: fields.category,
+        priceFrw: fields.priceFrw,
+        stock: fields.stock ?? 0,
+        featured: fields.featured ?? false,
+        imageUrl: fields.imageUrl ?? null,
+        visualPreset: fields.visualPreset ?? "sony-camera",
+        description: fields.description ?? "",
+        specs: fields.specs ?? {},
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await products.insertOne(doc);
+      void logActivity("product.create", "product", id, { name: doc.name, priceFrw: doc.priceFrw });
+      res.status(201).json({ product: stripMongo(doc) });
+    }),
+  );
+
+  app.put(
+    "/api/products/:id",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const products = await getCollection(COLLECTIONS.products);
+      const fields = buildProductFields(body, false);
+      if (Object.keys(fields).length === 0) {
+        throw new HttpError(400, "No product fields were provided to update.");
+      }
+      const result = await products.findOneAndUpdate(
+        { id: req.params.id },
+        { $set: { ...fields, updatedAt: new Date() } },
+        { returnDocument: "after" },
+      );
+      if (!result) throw new HttpError(404, "Product not found.");
+      void logActivity("product.update", "product", req.params.id, fields);
+      res.json({ product: stripMongo(result) });
+    }),
+  );
+
+  app.delete(
+    "/api/products/:id",
+    asyncHandler(async (req, res) => {
+      const products = await getCollection(COLLECTIONS.products);
+      const result = await products.deleteOne({ id: req.params.id });
+      if (result.deletedCount === 0) throw new HttpError(404, "Product not found.");
+      void logActivity("product.delete", "product", req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  app.post(
+    "/api/products/reset",
+    asyncHandler(async (_req, res) => {
+      await resetProductCatalog();
+      void logActivity("product.reset", "product", undefined);
+      const products = await getCollection(COLLECTIONS.products);
+      const docs = await products.find({}).sort({ featured: -1, createdAt: -1 }).toArray();
+      res.json({ products: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Categories
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/categories",
+    asyncHandler(async (_req, res) => {
+      const categories = await getCollection(COLLECTIONS.categories);
+      const docs = await categories.find({}).sort({ order: 1, name: 1 }).toArray();
+      res.json({ categories: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.post(
+    "/api/categories",
+    asyncHandler(async (req, res) => {
+      const name = asString((req.body ?? {}).name);
+      if (!name) throw new HttpError(400, "Category name is required.");
+      if (name.length > 80) throw new HttpError(400, "Category name is too long.");
+
+      const categories = await getCollection(COLLECTIONS.categories);
+      const existing = await categories.findOne({ name });
+      if (existing) throw new HttpError(409, "That category already exists.");
+
+      const count = await categories.countDocuments();
+      const now = new Date();
+      const doc = {
+        id: `cat-${name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}-${Date.now()}`,
+        name,
+        slug: name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""),
+        order: count,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await categories.insertOne(doc);
+      void logActivity("category.create", "category", doc.id, { name });
+      res.status(201).json({ category: stripMongo(doc) });
+    }),
+  );
+
+  app.put(
+    "/api/categories/:id",
+    asyncHandler(async (req, res) => {
+      const name = asString((req.body ?? {}).name);
+      if (!name) throw new HttpError(400, "Category name is required.");
+      const categories = await getCollection(COLLECTIONS.categories);
+      const result = await categories.findOneAndUpdate(
+        { id: req.params.id },
+        { $set: { name, updatedAt: new Date() } },
+        { returnDocument: "after" },
+      );
+      if (!result) throw new HttpError(404, "Category not found.");
+      void logActivity("category.update", "category", req.params.id, { name });
+      res.json({ category: stripMongo(result) });
+    }),
+  );
+
+  app.delete(
+    "/api/categories/:id",
+    asyncHandler(async (req, res) => {
+      const categories = await getCollection(COLLECTIONS.categories);
+      const result = await categories.deleteOne({ id: req.params.id });
+      if (result.deletedCount === 0) throw new HttpError(404, "Category not found.");
+      void logActivity("category.delete", "category", req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Orders (cart checkout)
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/orders",
+    asyncHandler(async (_req, res) => {
+      const orders = await getCollection(COLLECTIONS.orders);
+      const docs = await orders.find({}).sort({ createdAt: -1 }).toArray();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ orders: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.post(
+    "/api/orders",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const customerName = asString(body.customerName);
+      const phone = asString(body.phone).replace(/\s+/g, "");
+      const district = asString(body.district);
+      const address = asString(body.address);
+      const deliveryZone = asString(body.deliveryZone, "kigali-courier");
+      const paymentMethod = asString(body.paymentMethod, "Cash on Delivery");
+
+      if (!customerName || customerName.length < 2) {
+        throw new HttpError(400, "Please provide your full name.");
+      }
+      if (phone.length < 9) {
+        throw new HttpError(400, "Please provide a valid Rwanda phone number.");
+      }
+      if (!DELIVERY_ZONES.includes(deliveryZone as (typeof DELIVERY_ZONES)[number])) {
+        throw new HttpError(400, "Invalid delivery zone.");
+      }
+      if (!PAYMENT_METHODS.includes(paymentMethod as (typeof PAYMENT_METHODS)[number])) {
+        throw new HttpError(400, "Invalid payment method.");
+      }
+      if (deliveryZone !== "kigali-pickup" && address.length < 4) {
+        throw new HttpError(400, "Please provide a delivery address or landmark.");
+      }
+
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      if (rawItems.length === 0) throw new HttpError(400, "Your cart is empty.");
+
+      const products = await getCollection(COLLECTIONS.products);
+      const items: Array<{ productId: string; name: string; priceFrw: number; quantity: number }> = [];
+
+      for (const raw of rawItems) {
+        const item = (raw ?? {}) as Record<string, unknown>;
+        const productId = asString(item.productId ?? item.id);
+        const quantity = Math.max(1, Math.round(asNumber(item.quantity, 1)));
+        if (!productId) throw new HttpError(400, "Each order item needs a product id.");
+
+        const product = await products.findOne({ id: productId });
+        if (!product) throw new HttpError(404, `Product ${productId} is no longer available.`);
+        const availableStock = Math.round(asNumber(product.stock, 0));
+        if (availableStock < quantity) {
+          throw new HttpError(
+            409,
+            `Only ${availableStock} unit(s) of "${String(product.name)}" remain in stock.`,
+          );
+        }
+        items.push({
+          productId,
+          name: String(product.name ?? item.name ?? "Product"),
+          priceFrw: Math.round(asNumber(product.priceFrw, asNumber(item.priceFrw, 0))),
+          quantity,
+        });
+      }
+
+      const subtotalFrw = items.reduce((sum, item) => sum + item.priceFrw * item.quantity, 0);
+      const deliveryFeeFrw = computeDeliveryFee(deliveryZone, subtotalFrw);
+      const totalFrw = subtotalFrw + deliveryFeeFrw;
+
+      const orderId = await nextOrderId();
+      const createdAt = new Date().toISOString();
+      const doc = {
+        id: orderId,
+        createdAt,
+        customerName,
+        phone,
+        district: deliveryZone === "kigali-pickup" ? "Kigali Store Pickup" : district,
+        address: deliveryZone === "kigali-pickup" ? "KG 161 ST, KG 153 St, Kigali, Rwanda" : address,
+        deliveryZone,
+        paymentMethod,
+        deliveryFeeFrw,
+        subtotalFrw,
+        totalFrw,
+        status: "Confirmed" as const,
+        items,
+      };
+
+      for (const item of items) {
+        await products.updateOne(
+          { id: item.productId, stock: { $gte: item.quantity } },
+          { $inc: { stock: -item.quantity }, $set: { updatedAt: new Date() } },
+        );
+      }
+
+      const orders = await getCollection(COLLECTIONS.orders);
+      await orders.insertOne(doc);
+      void logActivity("order.create", "order", orderId, { totalFrw, items: items.length });
+      res.status(201).json({ order: stripMongo(doc) });
+    }),
+  );
+
+  app.patch(
+    "/api/orders/:id/status",
+    asyncHandler(async (req, res) => {
+      const status = asString((req.body ?? {}).status);
+      if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) {
+        throw new HttpError(400, "Invalid order status.");
+      }
+      const orders = await getCollection(COLLECTIONS.orders);
+      const result = await orders.findOneAndUpdate(
+        { id: req.params.id },
+        { $set: { status, updatedAt: new Date() } },
+        { returnDocument: "after" },
+      );
+      if (!result) throw new HttpError(404, "Order not found.");
+      void logActivity("order.status", "order", req.params.id, { status });
+      res.json({ order: stripMongo(result) });
+    }),
+  );
+
+  app.delete(
+    "/api/orders/:id",
+    asyncHandler(async (req, res) => {
+      const orders = await getCollection(COLLECTIONS.orders);
+      const result = await orders.deleteOne({ id: req.params.id });
+      if (result.deletedCount === 0) throw new HttpError(404, "Order not found.");
+      void logActivity("order.delete", "order", req.params.id);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Auth + activity logs
+  // ---------------------------------------------------------------------------
+  app.post(
+    "/api/auth/login",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const email = asString(body.email).toLowerCase();
+      const password = asString(body.password);
+      if (!email || !password) throw new HttpError(400, "Email and password are required.");
+
+      const users = await getCollection(COLLECTIONS.users);
+      const user = await users.findOne({ email });
+      if (!user || !verifyPassword(password, String(user.passwordHash ?? ""))) {
+        void logActivity("auth.failed", "user", email);
+        throw new HttpError(401, "Invalid Super Admin email or password.");
+      }
+
+      void logActivity("auth.login", "user", String(user.id ?? email));
+      res.json({
+        user: {
+          id: user.id ?? null,
+          name: user.name ?? "Super Admin",
+          email: user.email,
+          role: user.role ?? "super_admin",
+          storeId: user.storeId ?? PRIMARY_STORE_ID,
+        },
+      });
+    }),
+  );
+
+  app.get(
+    "/api/activity-logs",
+    asyncHandler(async (_req, res) => {
+      const logs = await getCollection(COLLECTIONS.activityLogs);
+      const docs = await logs.find({}).sort({ createdAt: -1 }).limit(100).toArray();
+      res.json({ logs: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  // ---------------------------------------------------------------------------
+  // AI Shopping & Product Assistant (English only)
+  // ---------------------------------------------------------------------------
+  app.post(
+    "/api/assistant",
+    asyncHandler(async (req, res) => {
+      const { message, history, catalog } = (req.body ?? {}) as {
+        message?: string;
+        history?: ChatTurn[];
+        catalog?: CatalogItemSummary[];
+      };
+
+      if (!message || typeof message !== "string" || !message.trim()) {
+        throw new HttpError(400, "Please enter a valid message.");
+      }
+
+      let safeCatalog: CatalogItemSummary[] = Array.isArray(catalog) ? catalog.slice(0, 60) : [];
+      if (safeCatalog.length === 0) {
+        const products = await getCollection(COLLECTIONS.products);
+        const docs = await products.find({}).limit(60).toArray();
+        safeCatalog = docs.map((doc) => ({
+          id: String(doc.id ?? ""),
+          name: String(doc.name ?? ""),
+          brand: String(doc.brand ?? ""),
+          category: String(doc.category ?? ""),
+          priceFrw: asNumber(doc.priceFrw, 0),
+          stock: asNumber(doc.stock, 0),
+          description: String(doc.description ?? ""),
+          specs: sanitizeSpecs(doc.specs),
+        }));
+      }
+
+      const inStockCatalog = safeCatalog.filter((item) => item.stock > 0);
+
+      const ai = getAiClient();
+      if (!ai) {
+        res.json({ reply: buildFallbackReply(message, inStockCatalog), source: "fallback" });
+        return;
+      }
+
+      const catalogText = inStockCatalog
+        .map((item) => {
+          const specsStr = item.specs
+            ? Object.entries(item.specs)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(", ")
+            : "";
+          return `- ${item.name} | Brand: ${item.brand} | Category: ${item.category} | Price: ${item.priceFrw.toLocaleString("en-US")} FRW | Stock: ${item.stock} available | Specs: ${specsStr} | Summary: ${item.description}`;
+        })
+        .join("\n");
+
+      const systemInstruction = [
+        "You are the official Shopping & Product Assistant for SMART PRINCE STORE in Kigali, Rwanda.",
+        "CRITICAL LANGUAGE RULE: Reply strictly in English only. Even if the shopper writes in Kinyarwanda, French, Swahili, or any other language, politely inform them in English that you assist strictly in English and answer their question in clear English.",
+        "Store details:",
+        "- Store Name: SMART PRINCE STORE",
+        "- Address: KG 161 ST, KG 153 St, Kigali, Rwanda",
+        "- Phone / WhatsApp: +250793863781",
+        "- Email: iceprinceempire@gmail.com",
+        "- Currency: Always quote all prices exclusively in FRW (Rwandan Francs).",
+        "- Delivery & Pickup: All items ship directly from Kigali local inventory. Same-day courier delivery in Kigali (free on orders 300,000 FRW and above, otherwise 3,000 FRW). Next-day bus/courier dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza, and all Rwanda districts (7,500 FRW). Store pickup available at KG 161 ST, KG 153 St. Payment options: Cash on Delivery (COD) or MTN MoMo / Airtel Money on delivery.",
+        "- STRICT POLICY: NEVER mention shipping from China, overseas sourcing, import lead times, or international drop-shipping. All products are stocked locally in Kigali, Rwanda.",
+        "Current live in-stock catalog:",
+        catalogText || "No items are currently in stock.",
+        "Guidelines: Keep answers concise, accurate, friendly, and practical. Recommend only in-stock products with exact FRW prices. If a requested item is not in the catalog, offer the closest available category item or invite them to WhatsApp +250793863781.",
+      ].join("\n");
+
+      const recentHistory = Array.isArray(history)
+        ? history
+            .filter(
+              (turn) =>
+                turn &&
+                (turn.role === "user" || turn.role === "model") &&
+                typeof turn.text === "string" &&
+                turn.text.trim().length > 0,
+            )
+            .slice(-8)
+        : [];
+
+      const contents = [
+        ...recentHistory.map((turn) => ({
+          role: turn.role,
+          parts: [{ text: turn.text }],
+        })),
+        {
+          role: "user" as const,
+          parts: [{ text: message.trim() }],
+        },
+      ];
+
+      try {
+        const response = await ai.models.generateContent({
+          model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+          contents,
+          config: {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+
+        const reply = response.text?.trim();
+        if (!reply) {
+          res.json({ reply: buildFallbackReply(message, inStockCatalog), source: "fallback" });
+          return;
+        }
+        res.json({ reply, source: "gemini" });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Assistant request failed.";
+        console.error("[Assistant] Gemini error, using fallback:", msg);
+        res.json({ reply: buildFallbackReply(message, inStockCatalog), source: "fallback" });
+      }
+    }),
+  );
+
+  // Unknown API routes should return JSON, never the SPA shell.
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API route not found." });
+  });
+
+  const serveFrontend = options?.serveFrontend ?? true;
+  if (serveFrontend) {
+    // ---------------------------------------------------------------------------
+    // Frontend (Vite middleware in dev, static dist in production)
+    // ---------------------------------------------------------------------------
+    if (!isProd) {
+      const { createServer: createViteServer } = await import("vite");
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: "spa",
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distPath = path.resolve(__dirname, "dist");
+      app.use(express.static(distPath));
+      app.get("*", (_req, res) => {
+        const indexPath = path.join(distPath, "index.html");
+        if (fs.existsSync(indexPath)) {
+          res.sendFile(indexPath);
+        } else {
+          res.status(404).send("Application build not found.");
+        }
+      });
+    }
+  }
+
+  // Central error handler �?" always JSON for API routes.
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = err instanceof HttpError ? err.status : 500;
+    const message = err instanceof Error ? err.message : "Unexpected server error.";
+    if (status >= 500) console.error("[API] Unhandled error:", err);
+    res.status(status).json({ error: message });
+  });
+
+  return app;
+}
+
+async function bootstrap() {
+  try {
+    await initDatabase();
+    console.log("[MongoDB] SMART PRINCE STORE data is persisted in the smart_prince_store database.");
+  } catch (error) {
+    console.error(
+      "[MongoDB] Connection/init failed. The app will start, but database-backed routes will error:",
+      error instanceof Error ? error.message : error,
+    );
+  }
+  const app = await createApp();
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`SMART PRINCE STORE running on http://localhost:${PORT}`);
+  });
+}
+
+const isMainModule = (() => {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(entry).href;
+  } catch {
+    return false;
+  }
+})();
+
+if (isMainModule) {
+  void bootstrap();
+}

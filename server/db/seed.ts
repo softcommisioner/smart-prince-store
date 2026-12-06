@@ -1,0 +1,135 @@
+import { INITIAL_PRODUCTS, STORE_INFO } from "../../src/data/catalog";
+import { hashPassword } from "./auth";
+import {
+  COLLECTIONS,
+  ensureIndexes,
+  getDb,
+  getCollection,
+} from "./connection";
+
+export const PRIMARY_STORE_ID = "BIZ-001";
+export const SUPER_ADMIN_EMAIL = "iceprinceempire@gmail.com";
+export const SUPER_ADMIN_PASSWORD = "0011";
+
+export const SEED_CATEGORIES = [
+  "Phones & Tablets",
+  "Laptops & Computers",
+  "Electronics",
+  "Accessories",
+  "Cameras",
+  "Camera Parts",
+  "Security Cameras",
+] as const;
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+/**
+ * Idempotent seed. Safe to call on every boot: documents are upserted by their
+ * stable identifiers and sample products are only inserted when the products
+ * collection is empty.
+ */
+export async function seedDatabase(): Promise<void> {
+  await ensureIndexes();
+  const db = await getDb();
+  const now = new Date();
+
+  const stores = db.collection(COLLECTIONS.stores);
+  await stores.updateOne(
+    { id: PRIMARY_STORE_ID },
+    {
+      $set: {
+        id: PRIMARY_STORE_ID,
+        code: PRIMARY_STORE_ID,
+        name: STORE_INFO.name,
+        phone: STORE_INFO.phone,
+        whatsappUrl: STORE_INFO.whatsappUrl,
+        email: STORE_INFO.email,
+        address: STORE_INFO.address,
+        currency: "FRW",
+        country: "Rwanda",
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+
+  const users = db.collection(COLLECTIONS.users);
+  const admin = await users.findOne({ email: SUPER_ADMIN_EMAIL });
+  if (!admin) {
+    await users.updateOne(
+      { email: SUPER_ADMIN_EMAIL },
+      {
+        $setOnInsert: {
+          id: `user-${Date.now()}`,
+          name: "Super Admin",
+          email: SUPER_ADMIN_EMAIL,
+          role: "super_admin",
+          storeId: PRIMARY_STORE_ID,
+          passwordHash: hashPassword(SUPER_ADMIN_PASSWORD),
+          createdAt: now,
+        },
+      },
+      { upsert: true },
+    );
+  }
+
+  const categories = db.collection(COLLECTIONS.categories);
+  await Promise.all(
+    SEED_CATEGORIES.map((name, index) =>
+      categories.updateOne(
+        { name },
+        {
+          $set: { name, slug: slugify(name), updatedAt: now },
+          $setOnInsert: {
+            id: `cat-${slugify(name)}`,
+            order: index,
+            createdAt: now,
+          },
+        },
+        { upsert: true },
+      ),
+    ),
+  );
+
+  const products = db.collection(COLLECTIONS.products);
+  const productCount = await products.countDocuments();
+  if (productCount === 0) {
+    const docs = INITIAL_PRODUCTS.map((product) => ({
+      ...product,
+      specs: { ...product.specs },
+      createdAt: now,
+      updatedAt: now,
+    }));
+    if (docs.length > 0) {
+      await products.insertMany(docs);
+    }
+    console.log(`[Seed] Inserted ${docs.length} sample SMART PRINCE STORE products.`);
+  }
+
+  console.log(
+    `[Seed] SMART PRINCE STORE ready (store ${PRIMARY_STORE_ID}, super admin ${SUPER_ADMIN_EMAIL}, ${SEED_CATEGORIES.length} categories).`,
+  );
+}
+
+/** Restore the default product catalog (used by the admin "Restore" action). */
+export async function resetProductCatalog(): Promise<void> {
+  const products = await getCollection(COLLECTIONS.products);
+  const now = new Date();
+  await products.deleteMany({});
+  const docs = INITIAL_PRODUCTS.map((product) => ({
+    ...product,
+    specs: { ...product.specs },
+    createdAt: now,
+    updatedAt: now,
+  }));
+  if (docs.length > 0) {
+    await products.insertMany(docs);
+  }
+}

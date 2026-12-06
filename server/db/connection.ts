@@ -1,0 +1,127 @@
+import { MongoClient, type Db, type Collection, type Document } from "mongodb";
+
+const DB_NAME = "smart_prince_store";
+
+function getMongoUri(): string {
+  const uri = process.env.MONGODB_URI?.trim();
+  if (!uri) {
+    throw new Error(
+      "MONGODB_URI is not set. Add it to .env (mongodb+srv://.../smart_prince_store?...).",
+    );
+  }
+  return uri;
+}
+
+interface MongoCache {
+  clientPromise?: Promise<MongoClient>;
+  indexesReady?: Promise<void>;
+}
+
+const globalForMongo = globalThis as typeof globalThis & {
+  __smartPrinceMongo?: MongoCache;
+};
+
+const cache: MongoCache = (globalForMongo.__smartPrinceMongo ??= {});
+
+export const COLLECTIONS = {
+  stores: "stores",
+  categories: "categories",
+  products: "products",
+  orders: "orders",
+  users: "users",
+  activityLogs: "activity_logs",
+} as const;
+
+/**
+ * Cached MongoClient promise. Reusing the same connection avoids exhausting the
+ * Atlas connection pool during Vite HMR reloads and on serverless hostings
+ * such as Vercel.
+ */
+export function getClientPromise(): Promise<MongoClient> {
+  if (!cache.clientPromise) {
+    const client = new MongoClient(getMongoUri(), {
+      maxPoolSize: 10,
+      minPoolSize: 0,
+      serverSelectionTimeoutMS: 8000,
+      retryWrites: true,
+    });
+    cache.clientPromise = client.connect().catch((error) => {
+      // Do not cache a rejected promise — allow the next request/boot to retry.
+      cache.clientPromise = undefined;
+      throw error;
+    });
+  }
+  return cache.clientPromise;
+}
+
+export async function getDb(): Promise<Db> {
+  const client = await getClientPromise();
+  return client.db(DB_NAME);
+}
+
+export async function getCollection<T extends Document = Document>(
+  name: string,
+): Promise<Collection<T>> {
+  const db = await getDb();
+  return db.collection<T>(name);
+}
+
+export async function ensureIndexes(): Promise<void> {
+  if (!cache.indexesReady) {
+    cache.indexesReady = (async () => {
+      const db = await getDb();
+      await Promise.all([
+        db.collection(COLLECTIONS.stores).createIndex({ id: 1 }, { unique: true }),
+        db
+          .collection(COLLECTIONS.categories)
+          .createIndex({ name: 1 }, { unique: true }),
+        db.collection(COLLECTIONS.products).createIndex({ id: 1 }, { unique: true }),
+        db.collection(COLLECTIONS.products).createIndex({ category: 1 }),
+        db.collection(COLLECTIONS.orders).createIndex({ id: 1 }, { unique: true }),
+        db.collection(COLLECTIONS.orders).createIndex({ createdAt: -1 }),
+        db.collection(COLLECTIONS.users).createIndex({ email: 1 }, { unique: true }),
+        db
+          .collection(COLLECTIONS.activityLogs)
+          .createIndex({ createdAt: -1 }),
+      ]);
+    })().catch((error) => {
+      cache.indexesReady = undefined;
+      throw error;
+    });
+  }
+  return cache.indexesReady;
+}
+
+/**
+ * Connect, verify the database is reachable and make sure indexes exist.
+ * Logs a clear confirmation that MongoDB is connected.
+ */
+async function ensureCollections(db: Db): Promise<void> {
+  const existing = await db.listCollections({}, { nameOnly: true }).toArray();
+  const existingNames = new Set(existing.map((collection) => collection.name));
+  for (const name of Object.values(COLLECTIONS)) {
+    if (!existingNames.has(name)) {
+      try {
+        await db.createCollection(name);
+      } catch (error) {
+        // A concurrent boot may have created it first; ignore duplicate errors.
+        if (!(error instanceof Error) || !/already exists/i.test(error.message)) {
+          throw error;
+        }
+      }
+    }
+  }
+}
+
+export async function connectToDatabase(): Promise<Db> {
+  const db = await getDb();
+  await db.command({ ping: 1 });
+  await ensureCollections(db);
+  await ensureIndexes();
+  console.log(
+    `[MongoDB] Connected to Atlas database "${db.databaseName}" (collections: ${Object.values(
+      COLLECTIONS,
+    ).join(", ")})`,
+  );
+  return db;
+}
