@@ -110,11 +110,11 @@ export async function seedDatabase(): Promise<void> {
     if (docs.length > 0) {
       await products.insertMany(docs);
     }
-    console.log(`[Seed] Inserted ${docs.length} sample SMART PRINCE STORE products.`);
+    console.log(`[Seed] Inserted ${docs.length} sample PRINCE ONLINE STORE products.`);
   }
 
   console.log(
-    `[Seed] SMART PRINCE STORE ready (store ${PRIMARY_STORE_ID}, super admin ${SUPER_ADMIN_EMAIL}, ${SEED_CATEGORIES.length} categories).`,
+    `[Seed] PRINCE ONLINE STORE ready (store ${PRIMARY_STORE_ID}, super admin ${SUPER_ADMIN_EMAIL}, ${SEED_CATEGORIES.length} categories).`,
   );
 }
 

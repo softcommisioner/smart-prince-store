@@ -1,4 +1,4 @@
-import { ShoppingBag, Menu, X, Phone } from "lucide-react";
+﻿import { ShoppingBag, Menu, X, Phone } from "lucide-react";
 import { useState } from "react";
 import { STORE_INFO } from "../data/catalog";
 import { PRODUCT_CATEGORIES } from "../types/store";
@@ -212,3 +212,4 @@ export function Header({
     </header>
   );
 }
+

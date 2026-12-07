@@ -1,4 +1,4 @@
-import {
+﻿import {
   ArrowLeft,
   FolderPlus,
   ImagePlus,
@@ -245,7 +245,7 @@ export function SuperAdminView({
       visualPreset,
       description:
         description.trim() ||
-        `Available in Kigali local inventory at SMART PRINCE STORE (${category}).`,
+        `Available in Kigali local inventory at PRINCE ONLINE STORE (${category}).`,
       specs: Object.keys(specs).length > 0 ? specs : { Availability: "In Stock Kigali" },
     };
 
@@ -281,7 +281,7 @@ export function SuperAdminView({
     try {
       await onResetCatalog();
       resetProductForm();
-      setFormNotice("Default SMART PRINCE STORE catalog restored in MongoDB.");
+      setFormNotice("Default PRINCE ONLINE STORE catalog restored in MongoDB.");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not restore the catalog.");
     }
@@ -369,7 +369,7 @@ export function SuperAdminView({
             Super Admin Console
           </h1>
           <p className="text-sm text-slate-500 mt-1 mb-6">
-            Sign in to manage SMART PRINCE STORE inventory, FRW pricing, and Rwanda customer orders.
+            Sign in to manage PRINCE ONLINE STORE inventory, FRW pricing, and Rwanda customer orders.
           </p>
 
           {authError && (
@@ -447,7 +447,7 @@ export function SuperAdminView({
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Signed in as <span className="font-medium text-slate-800">{adminEmail}</span>
-            {store ? ` · ${store.name} (${store.id})` : ""}
+            {store ? ` Â· ${store.name} (${store.id})` : ""}
           </p>
         </div>
 
@@ -831,7 +831,7 @@ export function SuperAdminView({
                               {product.name}
                             </p>
                             <p className="text-xs text-slate-500">
-                              {product.brand} · <span className="font-mono">{product.sku}</span>
+                              {product.brand} Â· <span className="font-mono">{product.sku}</span>
                             </p>
                           </div>
                         </div>
@@ -901,19 +901,19 @@ export function SuperAdminView({
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-mono font-bold text-slate-900">#{order.id}</span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true">Â·</span>
                       <span>{new Date(order.createdAt).toLocaleString()}</span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true">Â·</span>
                       <span>{order.paymentMethod}</span>
                     </div>
                     <p className="font-display text-base font-semibold text-slate-900">
-                      {order.customerName} ·{" "}
+                      {order.customerName} Â·{" "}
                       <span className="font-mono text-sm font-normal text-slate-600 tabular-nums">
                         {order.phone}
                       </span>
                     </p>
                     <p className="text-xs text-slate-600">
-                      Delivery: {order.district} — {order.address}
+                      Delivery: {order.district} â€” {order.address}
                     </p>
                     <ul className="pt-1 text-xs text-slate-700 space-y-0.5">
                       {order.items.map((item, idx) => (
@@ -1067,3 +1067,4 @@ export function SuperAdminView({
     </section>
   );
 }
+

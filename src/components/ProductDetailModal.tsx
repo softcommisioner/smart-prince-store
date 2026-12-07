@@ -1,4 +1,4 @@
-import { X, Minus, Plus, ShoppingBag, CheckCircle2, MapPin } from "lucide-react";
+﻿import { X, Minus, Plus, ShoppingBag, CheckCircle2, MapPin } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatFrw, STORE_INFO } from "../data/catalog";
 import { Product } from "../types/store";
@@ -76,7 +76,7 @@ export function ProductDetailModal({
           {/* Contiguous Purchase Module */}
           <div className="md:col-span-6 p-6 sm:p-8 flex flex-col">
             <p className="text-xs text-slate-500 mb-1.5">
-              {product.category} · {product.brand} · <span className="font-mono">{product.sku}</span>
+              {product.category} Â· {product.brand} Â· <span className="font-mono">{product.sku}</span>
             </p>
 
             <h2
@@ -157,7 +157,7 @@ export function ProductDetailModal({
                   className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#FF5500] hover:bg-[#E04800] text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  <span>Add to Cart · {formatFrw(product.priceFrw * quantity)}</span>
+                  <span>Add to Cart Â· {formatFrw(product.priceFrw * quantity)}</span>
                 </button>
               </div>
 
@@ -178,3 +178,4 @@ export function ProductDetailModal({
     </div>
   );
 }
+

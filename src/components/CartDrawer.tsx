@@ -1,4 +1,4 @@
-import {
+﻿import {
   X,
   Minus,
   Plus,
@@ -225,7 +225,7 @@ export function CartDrawer({
                 <div className="flex justify-between gap-4">
                   <span className="text-slate-500">Destination</span>
                   <span className="text-slate-900 text-right">
-                    {confirmedOrder.district} · {confirmedOrder.address}
+                    {confirmedOrder.district} Â· {confirmedOrder.address}
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">
@@ -363,7 +363,7 @@ export function CartDrawer({
                           Kigali Same-Day Courier
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          Gasabo, Kicukiro, Nyarugenge (2–4 hrs)
+                          Gasabo, Kicukiro, Nyarugenge (2â€“4 hrs)
                         </p>
                       </div>
                     </div>
@@ -556,7 +556,7 @@ export function CartDrawer({
                 disabled={isSubmitting}
                 className="w-full py-3 bg-[#FF5500] hover:bg-[#E04800] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {isSubmitting ? "Placing Order..." : `Confirm Order · ${formatFrw(totalFrw)}`}
+                {isSubmitting ? "Placing Order..." : `Confirm Order Â· ${formatFrw(totalFrw)}`}
               </button>
             )}
           </div>
@@ -565,3 +565,4 @@ export function CartDrawer({
     </div>
   );
 }
+

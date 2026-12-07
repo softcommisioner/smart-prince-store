@@ -1,4 +1,4 @@
-import { MongoClient, type Db, type Collection, type Document } from "mongodb";
+﻿import { MongoClient, type Db, type Collection, type Document } from "mongodb";
 
 const DB_NAME = "smart_prince_store";
 
@@ -46,7 +46,7 @@ export function getClientPromise(): Promise<MongoClient> {
       retryWrites: true,
     });
     cache.clientPromise = client.connect().catch((error) => {
-      // Do not cache a rejected promise — allow the next request/boot to retry.
+      // Do not cache a rejected promise â€” allow the next request/boot to retry.
       cache.clientPromise = undefined;
       throw error;
     });
@@ -125,3 +125,4 @@ export async function connectToDatabase(): Promise<Db> {
   );
   return db;
 }
+

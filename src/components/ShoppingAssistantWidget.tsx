@@ -1,4 +1,4 @@
-import { MessageSquare, Send, X, Loader2 } from "lucide-react";
+﻿import { MessageSquare, Send, X, Loader2 } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { STORE_INFO } from "../data/catalog";
 import { Product } from "../types/store";
@@ -115,7 +115,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
       {isOpen ? (
         <div
           role="dialog"
-          aria-label="SMART PRINCE STORE English Shopping Assistant"
+          aria-label="PRINCE ONLINE STORE English Shopping Assistant"
           className="w-[calc(100vw-2.5rem)] sm:w-96 h-[500px] max-h-[80vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
@@ -125,7 +125,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
                 Shopping Assistant
               </h2>
               <p className="text-[11px] text-slate-300">
-                English Only · FRW Prices &amp; Rwanda Delivery
+                English Only Â· FRW Prices &amp; Rwanda Delivery
               </p>
             </div>
             <button
@@ -227,3 +227,4 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
     </div>
   );
 }
+

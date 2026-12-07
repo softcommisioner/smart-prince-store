@@ -1,7 +1,7 @@
-import { Order, Product, StoreInfo } from "../types/store";
+﻿import { Order, Product, StoreInfo } from "../types/store";
 
 export const STORE_INFO: StoreInfo = {
-  name: "SMART PRINCE STORE",
+  name: "PRINCE ONLINE STORE",
   phone: "+250793863781",
   whatsappUrl: "https://wa.me/250793863781",
   email: "iceprinceempire@gmail.com",
@@ -250,11 +250,11 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 8,
     visualPreset: "solar-ptz",
     description:
-      "Wire-free 2K Pan-Tilt-Zoom security camera powered by a 6W monocrystalline solar panel and MTN/Airtel 4G SIM card—ideal for farms, sites, and gates without Wi-Fi.",
+      "Wire-free 2K Pan-Tilt-Zoom security camera powered by a 6W monocrystalline solar panel and MTN/Airtel 4G SIM cardâ€”ideal for farms, sites, and gates without Wi-Fi.",
     specs: {
       Connectivity: "4G LTE SIM (MTN & Airtel Rwanda)",
       Resolution: "2K QHD 2560 x 1440",
-      PanTilt: "355° Horizontal / 140° Vertical",
+      PanTilt: "355Â° Horizontal / 140Â° Vertical",
       Power: "10,400mAh Battery + 6W Solar Panel",
       Detection: "PIR Human Tracking + Siren",
     },
@@ -313,3 +313,4 @@ export const INITIAL_ORDERS: Order[] = [
     ],
   },
 ];
+

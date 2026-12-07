@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import dns from "node:dns";
 
 // Force reliable public DNS resolvers before any MongoDB connection runs so
@@ -211,7 +211,7 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
 
   if (/(deliver|delivery|ship|shipping|kigali|musanze|rubavu|huye|pickup)/.test(query)) {
     return [
-      "SMART PRINCE STORE delivers locally across Rwanda, and every item is already in our Kigali inventory.",
+      "PRINCE ONLINE STORE delivers locally across Rwanda, and every item is already in our Kigali inventory.",
       "�?� Same-day courier in Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, free on orders of 300,000 FRW or more.",
       "�?� Next-day dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza and all districts: 7,500 FRW.",
       "�?� Free showroom pickup at KG 161 ST, KG 153 St, Kigali.",
@@ -228,7 +228,7 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
   const picks = (matched.length > 0 ? matched : inStock).slice(0, 3);
 
   if (picks.length === 0) {
-    return "I am the SMART PRINCE STORE Shopping Assistant and I answer in English only. Our catalogue is being restocked right now. Please call or WhatsApp +250793863781 and our Kigali team will help you immediately.";
+    return "I am the PRINCE ONLINE STORE Shopping Assistant and I answer in English only. Our catalogue is being restocked right now. Please call or WhatsApp +250793863781 and our Kigali team will help you immediately.";
   }
 
   const lines = picks.map(
@@ -237,7 +237,7 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
   );
 
   return [
-    "I am the SMART PRINCE STORE Shopping Assistant and I answer in English only. Here are in-stock options from our Kigali showroom:",
+    "I am the PRINCE ONLINE STORE Shopping Assistant and I answer in English only. Here are in-stock options from our Kigali showroom:",
     ...lines,
     "All prices are in FRW. Same-day delivery is available in Kigali, with next-day dispatch across Rwanda. Would you like help choosing between these, or shall I share delivery details?",
   ].join("\n");
@@ -690,10 +690,10 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         .join("\n");
 
       const systemInstruction = [
-        "You are the official Shopping & Product Assistant for SMART PRINCE STORE in Kigali, Rwanda.",
+        "You are the official Shopping & Product Assistant for PRINCE ONLINE STORE in Kigali, Rwanda.",
         "CRITICAL LANGUAGE RULE: Reply strictly in English only. Even if the shopper writes in Kinyarwanda, French, Swahili, or any other language, politely inform them in English that you assist strictly in English and answer their question in clear English.",
         "Store details:",
-        "- Store Name: SMART PRINCE STORE",
+        "- Store Name: PRINCE ONLINE STORE",
         "- Address: KG 161 ST, KG 153 St, Kigali, Rwanda",
         "- Phone / WhatsApp: +250793863781",
         "- Email: iceprinceempire@gmail.com",
@@ -797,7 +797,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
 async function bootstrap() {
   try {
     await initDatabase();
-    console.log("[MongoDB] SMART PRINCE STORE data is persisted in the smart_prince_store database.");
+    console.log("[MongoDB] PRINCE ONLINE STORE data is persisted in the smart_prince_store database.");
   } catch (error) {
     console.error(
       "[MongoDB] Connection/init failed. The app will start, but database-backed routes will error:",
@@ -806,7 +806,7 @@ async function bootstrap() {
   }
   const app = await createApp();
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`SMART PRINCE STORE running on http://localhost:${PORT}`);
+    console.log(`PRINCE ONLINE STORE running on http://localhost:${PORT}`);
   });
 }
 

@@ -1,4 +1,4 @@
-import { STORE_INFO } from "../data/catalog";
+﻿import { STORE_INFO } from "../data/catalog";
 
 interface FooterProps {
   onOpenAdmin: () => void;
@@ -65,10 +65,11 @@ export function Footer({ onOpenAdmin, onSelectCategory }: FooterProps) {
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} {STORE_INFO.name}. Kigali, Rwanda.</p>
-          <p>All inventory stocked locally in Rwanda · FRW Currency</p>
+          <p>Â© {new Date().getFullYear()} {STORE_INFO.name}. Kigali, Rwanda.</p>
+          <p>All inventory stocked locally in Rwanda Â· FRW Currency</p>
         </div>
       </div>
     </footer>
   );
 }
+

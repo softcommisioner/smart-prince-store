@@ -1,4 +1,4 @@
-import { MapPin, Phone, Mail, Clock } from "lucide-react";
+﻿import { MapPin, Phone, Mail, Clock } from "lucide-react";
 import { STORE_INFO } from "../data/catalog";
 
 export function LocalDeliverySection() {
@@ -11,7 +11,7 @@ export function LocalDeliverySection() {
               Visit our Kigali showroom or book same-day local dispatch.
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed mb-6">
-              Every camera, smartphone, laptop, and security kit listed at SMART PRINCE STORE is
+              Every camera, smartphone, laptop, and security kit listed at PRINCE ONLINE STORE is
               physically stocked in Kigali. Test devices in person before paying, or order online
               for rapid rider delivery across Gasabo, Kicukiro, Nyarugenge, and all Rwanda
               provinces.
@@ -50,7 +50,7 @@ export function LocalDeliverySection() {
             <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl">
               <Clock className="w-5 h-5 text-[#FF5500] mb-3" />
               <h3 className="font-display text-sm font-bold text-slate-900 mb-1">Dispatch Hours</h3>
-              <p className="text-sm text-slate-600">Mon – Sat: 8:30 AM – 8:00 PM CAT</p>
+              <p className="text-sm text-slate-600">Mon â€“ Sat: 8:30 AM â€“ 8:00 PM CAT</p>
             </div>
           </div>
         </div>
@@ -58,3 +58,4 @@ export function LocalDeliverySection() {
     </section>
   );
 }
+

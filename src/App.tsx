@@ -108,7 +108,7 @@ export default function App() {
         setDataState("online");
       } catch (error) {
         if (cancelled) return;
-        console.error("[SMART PRINCE] Failed to load MongoDB store data:", error);
+        console.error("[PRINCE ONLINE STORE] Failed to load MongoDB store data:", error);
         setDataState("offline");
       }
     })();
@@ -260,7 +260,7 @@ export default function App() {
         ),
       )
       .catch((error) => {
-        console.error("[SMART PRINCE] Could not refresh product detail:", error);
+        console.error("[PRINCE ONLINE STORE] Could not refresh product detail:", error);
       });
   };
 
@@ -306,7 +306,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {dataState === "offline" && (
         <div className="bg-amber-100 text-amber-900 text-xs font-medium px-4 py-2 text-center">
-          Showing saved catalog — could not reach the MongoDB API. Start the server to sync live
+          Showing saved catalog â€” could not reach the MongoDB API. Start the server to sync live
           store data.
         </div>
       )}
@@ -396,3 +396,4 @@ export default function App() {
     </div>
   );
 }
+
