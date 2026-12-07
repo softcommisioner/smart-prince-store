@@ -3,7 +3,13 @@ import dns from "node:dns";
 
 // Force reliable public DNS resolvers before any MongoDB connection runs so
 // mongodb+srv:// SRV lookups never fail on Windows or local ISP resolvers.
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
+if (!process.env.VERCEL) {
+  try {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  } catch (error) {
+    console.error("[DNS] Unable to set public resolvers; using runtime defaults:", safeErrorForConsole(error));
+  }
+}
 
 import express, { type NextFunction, type Request, type Response } from "express";
 import fs from "node:fs";
@@ -63,6 +69,36 @@ class HttpError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+function sanitizeErrorMessage(message: string): string {
+  return message
+    .replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb://<credentials>@")
+    .replace(/(MONGODB_URI|password|pwd|user|username)=[^&\s]+/gi, "$1=<redacted>");
+}
+
+function apiErrorDetails(err: unknown) {
+  const e = err as any;
+  const raw =
+    err instanceof Error && err.message
+      ? err.message
+      : typeof err === "string" && err
+        ? err
+        : "Unexpected server error.";
+  return {
+    ok: false as const,
+    error: {
+      name: typeof e?.name === "string" ? e.name : "Error",
+      code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : null,
+      message: sanitizeErrorMessage(raw),
+    },
+  };
+}
+
+function safeErrorForConsole(err: unknown) {
+  const details = apiErrorDetails(err).error;
+  const stack = err instanceof Error ? sanitizeErrorMessage(err.stack ?? "") : undefined;
+  return { ...details, stack };
 }
 
 type AsyncRoute = (req: Request, res: Response, next: NextFunction) => Promise<unknown>;
@@ -744,52 +780,59 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   app.post(
     "/api/auth/register",
     asyncHandler(async (req, res) => {
-      const body = (req.body ?? {}) as Record<string, unknown>;
-      const role = asString(body.role, "customer");
-      const name = asString(body.name);
-      const email = asString(body.email).toLowerCase();
-      const phone = asString(body.phone);
-      const password = asString(body.password);
-      const shopName = asString(body.shopName);
-      const businessType = asString(body.businessType);
-      const location = asString(body.location);
+      try {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const role = asString(body.role, "customer");
+        const name = asString(body.name);
+        const email = asString(body.email).toLowerCase();
+        const phone = asString(body.phone);
+        const password = asString(body.password);
+        const shopName = asString(body.shopName);
+        const businessType = asString(body.businessType);
+        const location = asString(body.location);
 
-      if (!["customer", "seller"].includes(role)) throw new HttpError(400, "Invalid account type.");
-      if (name.length < 2) throw new HttpError(400, "Please enter your full name.");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Please enter a valid email.");
-      if (phone.length < 9) throw new HttpError(400, "Please enter a valid phone number.");
-      if (password.length < 4) throw new HttpError(400, "Password must be at least 4 characters.");
-      if (role === "seller") {
-        if (shopName.length < 2) throw new HttpError(400, "Shop name is required for sellers.");
-        if (location.length < 2) throw new HttpError(400, "Location is required for sellers.");
+        if (!["customer", "seller"].includes(role)) throw new HttpError(400, "Invalid account type.");
+        if (name.length < 2) throw new HttpError(400, "Please enter your full name.");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Please enter a valid email.");
+        if (phone.length < 9) throw new HttpError(400, "Please enter a valid phone number.");
+        if (password.length < 4) throw new HttpError(400, "Password must be at least 4 characters.");
+        if (role === "seller") {
+          if (shopName.length < 2) throw new HttpError(400, "Shop name is required for sellers.");
+          if (location.length < 2) throw new HttpError(400, "Location is required for sellers.");
+        }
+
+        const users = await getCollection(COLLECTIONS.users);
+        const existing = await users.findOne({ email });
+        if (existing) throw new HttpError(409, "An account with this email already exists.");
+
+        const now = new Date();
+        const userDoc: any = {
+          id: `usr-${Date.now()}-${Math.floor(Math.random()*1000)}`,
+          name,
+          email,
+          phone,
+          role,
+          passwordHash: hashPassword(password),
+          sessionToken: randomBytes(24).toString("hex"),
+          storeId: PRIMARY_STORE_ID,
+          createdAt: now,
+          updatedAt: now,
+        };
+        if (role === "seller") {
+          userDoc.shopName = shopName;
+          userDoc.businessType = businessType || "Electronics";
+          userDoc.location = location;
+          userDoc.sellerStatus = "pending";
+        }
+        await users.insertOne(userDoc);
+        void logActivity("auth.register", "user", userDoc.id, { role, email });
+        res.status(201).json({ user: safeUser(userDoc) });
+      } catch (err: unknown) {
+        const status = err instanceof HttpError ? err.status : 500;
+        console.error("[API] /api/auth/register failed:", safeErrorForConsole(err));
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.status(status).json(apiErrorDetails(err));
       }
-
-      const users = await getCollection(COLLECTIONS.users);
-      const existing = await users.findOne({ email });
-      if (existing) throw new HttpError(409, "An account with this email already exists.");
-
-      const now = new Date();
-      const userDoc: any = {
-        id: `usr-${Date.now()}-${Math.floor(Math.random()*1000)}`,
-        name,
-        email,
-        phone,
-        role,
-        passwordHash: hashPassword(password),
-        sessionToken: randomBytes(24).toString("hex"),
-        storeId: PRIMARY_STORE_ID,
-        createdAt: now,
-        updatedAt: now,
-      };
-      if (role === "seller") {
-        userDoc.shopName = shopName;
-        userDoc.businessType = businessType || "Electronics";
-        userDoc.location = location;
-        userDoc.sellerStatus = "pending";
-      }
-      await users.insertOne(userDoc);
-      void logActivity("auth.register", "user", userDoc.id, { role, email });
-      res.status(201).json({ user: safeUser(userDoc) });
     }),
   );
 
@@ -1077,21 +1120,9 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   // Central error handler - always JSON for API routes.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const status = err instanceof HttpError ? err.status : 500;
-    const e = err as any;
-    const raw = err instanceof Error ? err.message : "Unexpected server error.";
-    const message = raw
-      .replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb://<credentials>@")
-      .replace(/(MONGODB_URI|password|pwd|user|username)=[^&\s]+/gi, "$1=<redacted>");
-    if (status >= 500) console.error("[API] Unhandled error:", err);
+    if (status >= 500) console.error("[API] Unhandled error:", safeErrorForConsole(err));
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.status(status).json({
-      ok: false,
-      error: {
-        name: typeof e?.name === "string" ? e.name : "Error",
-        code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : null,
-        message,
-      },
-    });
+    res.status(status).json(apiErrorDetails(err));
   });
 
   return app;

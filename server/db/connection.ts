@@ -2,6 +2,27 @@ import { MongoClient, type Db, type Collection, type Document } from "mongodb";
 
 const DB_NAME = "smart_prince_store";
 
+function sanitizeErrorMessage(message: string): string {
+  return message
+    .replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb://<credentials>@")
+    .replace(/(MONGODB_URI|password|pwd|user|username)=[^&\s]+/gi, "$1=<redacted>");
+}
+
+function logMongoError(context: string, error: unknown): void {
+  const e = error as any;
+  const raw =
+    error instanceof Error && error.message
+      ? error.message
+      : typeof error === "string" && error
+        ? error
+        : "Unknown MongoDB error.";
+  console.error(context, {
+    name: typeof e?.name === "string" ? e.name : "Error",
+    code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : null,
+    message: sanitizeErrorMessage(raw),
+  });
+}
+
 function getMongoUri(): string {
   const uri = process.env.MONGODB_URI?.trim();
   if (!uri) {
@@ -49,8 +70,9 @@ export function getClientPromise(): Promise<MongoClient> {
       retryWrites: true,
     });
     cache.clientPromise = client.connect().catch((error) => {
-      // Do not cache a rejected promise â€” allow the next request/boot to retry.
+      // Do not cache a rejected promise - allow the next request/boot to retry.
       cache.clientPromise = undefined;
+      logMongoError("[MongoDB] client.connect failed:", error);
       throw error;
     });
   }
@@ -91,6 +113,7 @@ export async function ensureIndexes(): Promise<void> {
       ]);
     })().catch((error) => {
       cache.indexesReady = undefined;
+      logMongoError("[MongoDB] ensureIndexes failed:", error);
       throw error;
     });
   }
@@ -119,15 +142,20 @@ async function ensureCollections(db: Db): Promise<void> {
 }
 
 export async function connectToDatabase(): Promise<Db> {
-  const db = await getDb();
-  await db.command({ ping: 1 });
-  await ensureCollections(db);
-  await ensureIndexes();
-  console.log(
-    `[MongoDB] Connected to Atlas database "${db.databaseName}" (collections: ${Object.values(
-      COLLECTIONS,
-    ).join(", ")})`,
-  );
-  return db;
+  try {
+    const db = await getDb();
+    await db.command({ ping: 1 });
+    await ensureCollections(db);
+    await ensureIndexes();
+    console.log(
+      `[MongoDB] Connected to Atlas database "${db.databaseName}" (collections: ${Object.values(
+        COLLECTIONS,
+      ).join(", ")})`,
+    );
+    return db;
+  } catch (error) {
+    logMongoError("[MongoDB] connectToDatabase failed:", error);
+    throw error;
+  }
 }
 

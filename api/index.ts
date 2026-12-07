@@ -7,7 +7,7 @@ function ensureDb() {
   if (!dbReady) {
     dbReady = initDatabase().catch((error) => {
       dbReady = null; // allow retry on next request
-      console.error("[MongoDB] Init failed:", error instanceof Error ? error.message : error);
+      console.error("[MongoDB] Init failed:", errorForConsole(error));
       throw error;
     });
   }
@@ -53,13 +53,19 @@ function errorDetails(error: unknown) {
   };
 }
 
+function errorForConsole(error: unknown) {
+  const details = errorDetails(error).error;
+  const stack = error instanceof Error ? sanitizeErrorMessage(error.stack ?? "") : undefined;
+  return { ...details, stack };
+}
+
 export default async function handler(req: any, res: any) {
   try {
     const app = await getApp();
     return app(req, res);
   } catch (error) {
     const payload = errorDetails(error);
-    console.error("[API] Serverless handler error:", payload.error.message);
+    console.error("[API] Serverless handler error:", errorForConsole(error));
     res.status(500);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.end(JSON.stringify(payload));
