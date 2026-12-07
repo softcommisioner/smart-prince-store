@@ -1071,11 +1071,12 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     }
   }
 
-  // Central error handler �?" always JSON for API routes.
+  // Central error handler - always JSON for API routes.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const status = err instanceof HttpError ? err.status : 500;
     const message = err instanceof Error ? err.message : "Unexpected server error.";
     if (status >= 500) console.error("[API] Unhandled error:", err);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.status(status).json({ error: message });
   });
 

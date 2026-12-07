@@ -1,4 +1,4 @@
-﻿import { Package, Camera, LogOut, Store, Plus, Loader2 } from "lucide-react";
+import { Package, Camera, LogOut, Store, Plus, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createMyProduct, fetchMyProducts, fetchMyOrders, fetchMyRentals } from "../lib/api";
 import type { AuthUser, Order, Product, RentalRequest } from "../types/store";

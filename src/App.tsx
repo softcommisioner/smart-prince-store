@@ -360,8 +360,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {dataState === "offline" && (
         <div className="bg-amber-100 text-amber-900 text-xs font-medium px-4 py-2 text-center">
-          Showing saved catalog â€” could not reach the MongoDB API. Start the server to sync live
-          store data.
+          Showing saved catalog - could not reach the MongoDB API. Start the server to sync live store data.
         </div>
       )}
 
