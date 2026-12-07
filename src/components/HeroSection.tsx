@@ -14,21 +14,21 @@ interface HeroSlide {
 
 const HERO_SLIDES: HeroSlide[] = [
   {
-    id: "cctv-hd-camera",
-    kicker: "Smart Security for Home & Business",
-    title: "CCTV HD Cameras",
+    id: "photo-camera",
+    kicker: "Capture Every Moment",
+    title: "DSLR & Mirrorless Cameras",
     description:
-      "Crystal-clear HD surveillance with night vision, motion alerts, and local Kigali stock ready for same-day delivery.",
-    category: "Security Cameras",
-    imageUrl: "/src/assets/images/hero_slide_cctv_dark_1796507067608.jpg",
-    imageAlt: "HD CCTV security camera system mounted for professional surveillance",
+      "We rent cameras at a great price along with their photography accessories, such as tripods, lighting, and more. We also sell them at a great price, with genuine stock ready in Kigali.",
+    category: "Cameras",
+    imageUrl: "/src/assets/images/hero_slide_dslr_dark_1796507068835.jpg",
+    imageAlt: "Professional DSLR and mirrorless camera for photography",
   },
   {
     id: "ptz-security-camera",
     kicker: "360° Coverage. Smart Tracking.",
     title: "PTZ Security Cameras",
     description:
-      "Pan-tilt-zoom cameras with remote control, smart tracking, and reliable outdoor protection for homes and businesses.",
+      "Protect your home or business with smart PTZ cameras. We also provide professional CCTV installation services for our customers because we have a dedicated team for it.",
     category: "Security Cameras",
     imageUrl: "/src/assets/images/product_security_camera_1796506150502.jpg",
     imageAlt: "PTZ security camera for smart outdoor and indoor monitoring",
@@ -139,7 +139,7 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                   </p>
 
                   <h1
-                    className="font-display text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight text-white leading-[1.05] mb-4"
+                    className="font-display text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.08] mb-4"
                     style={{ textWrap: "balance" }}
                   >
                     {slide.title}
