@@ -89,6 +89,7 @@ export default function App() {
   const [categories, setCategories] = useState<CategoryRecord[]>(DEFAULT_CATEGORIES);
   const [store, setStore] = useState<StoreRecord | null>(null);
   const [dataState, setDataState] = useState<"loading" | "online" | "offline">("loading");
+  const [bootstrapError, setBootstrapError] = useState<string>("");
 
   const [activeView, setActiveView] = useState<"storefront" | "admin" | "account">("storefront");
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
@@ -122,7 +123,9 @@ export default function App() {
         setDataState("online");
       } catch (error) {
         if (cancelled) return;
-        console.error("[PRINCE ONLINE STORE] Failed to load MongoDB store data:", error);
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("[PRINCE ONLINE STORE] Failed to load MongoDB store data:", message);
+        setBootstrapError(message);
         setDataState("offline");
       }
     })();
@@ -360,7 +363,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {dataState === "offline" && (
         <div className="bg-amber-100 text-amber-900 text-xs font-medium px-4 py-2 text-center">
-          Showing saved catalog - could not reach the MongoDB API. Start the server to sync live store data.
+          Showing saved catalog - could not reach the MongoDB API{bootstrapError ? `: ${bootstrapError}` : ""}. Start the server to sync live store data.
         </div>
       )}
 

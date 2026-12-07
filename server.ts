@@ -1041,8 +1041,11 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   );
 
   // Unknown API routes should return JSON, never the SPA shell.
-  app.use("/api", (_req, res) => {
-    res.status(404).json({ error: "API route not found." });
+  app.use("/api", (req, res) => {
+    res.status(404).setHeader("Content-Type", "application/json; charset=utf-8").json({
+      ok: false,
+      error: { name: "NotFoundError", code: "API_NOT_FOUND", message: `API route not found: ${req.method} ${req.originalUrl}` },
+    });
   });
 
   const serveFrontend = options?.serveFrontend ?? true;
@@ -1085,7 +1088,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       ok: false,
       error: {
         name: typeof e?.name === "string" ? e.name : "Error",
-        code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : undefined,
+        code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : null,
         message,
       },
     });

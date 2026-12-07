@@ -47,7 +47,7 @@ function errorDetails(error: unknown) {
     ok: false as const,
     error: {
       name: typeof e?.name === "string" ? e.name : "Error",
-      code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : undefined,
+      code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : null,
       message: sanitizeErrorMessage(raw),
     },
   };
