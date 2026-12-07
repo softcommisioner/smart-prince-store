@@ -262,7 +262,7 @@ export const INITIAL_PRODUCTS: Product[] = [
       Power: "10,400mAh Battery + 6W Solar Panel",
       Detection: "PIR Human Tracking + Siren",
     },
-  },,
+  },
   {
     id: "sp-gear-tripod-pro",
     sku: "SP-GEAR-01",

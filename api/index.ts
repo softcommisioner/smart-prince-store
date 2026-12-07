@@ -14,7 +14,7 @@ function ensureDb() {
   return dbReady;
 }
 
-let appPromise: Promise<ReturnType<typeof createApp>> | null = null;
+let appPromise: ReturnType<typeof createApp> | null = null;
 function getApp() {
   if (!appPromise) {
     appPromise = (async () => {
@@ -31,8 +31,8 @@ function getApp() {
 function sanitizeErrorMessage(message: string): string {
   // Never expose credentials/connection strings in API responses.
   return message
-    .replace(/mongodb(+srv)?://[^@s]+@/gi, "mongodb://<credentials>@")
-    .replace(/(MONGODB_URI|password|pwd|user|username)=[^&s]+/gi, "$1=<redacted>");
+    .replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb://<credentials>@")
+    .replace(/(MONGODB_URI|password|pwd|user|username)=[^&\s]+/gi, "$1=<redacted>");
 }
 
 function errorDetails(error: unknown) {
