@@ -1,16 +1,21 @@
-﻿import { ShoppingBag, Menu, X, Phone } from "lucide-react";
+﻿import { ShoppingBag, Menu, X, Phone, UserCircle2, LogOut } from "lucide-react";
 import { useState } from "react";
 import { STORE_INFO } from "../data/catalog";
 import { PRODUCT_CATEGORIES } from "../types/store";
+import type { AuthUser } from "../types/store";
 
 interface HeaderProps {
   cartCount: number;
-  activeView: "storefront" | "admin";
+  activeView: "storefront" | "admin" | "account";
   selectedCategory: string;
   categories?: string[];
+  currentUser: AuthUser | null;
   onOpenCart: () => void;
   onNavigateStore: (category?: string, anchorId?: string) => void;
   onToggleAdmin: () => void;
+  onOpenAuth: () => void;
+  onOpenAccount: () => void;
+  onLogout: () => void;
 }
 
 export function Header({
@@ -18,9 +23,13 @@ export function Header({
   activeView,
   selectedCategory,
   categories,
+  currentUser,
   onOpenCart,
   onNavigateStore,
   onToggleAdmin,
+  onOpenAuth,
+  onOpenAccount,
+  onLogout,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const categoryList =
@@ -94,8 +103,22 @@ export function Header({
             </button>
           </nav>
 
-          {/* Zone 3: 1 Primary Action + Mobile Trigger */}
+          {/* Zone 3: Account + Cart + Mobile Trigger */}
           <div className="flex items-center gap-3 shrink-0">
+            {currentUser ? (
+              <div className="hidden sm:flex items-center gap-2">
+                <button type="button" onClick={onOpenAccount} className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-200 hover:text-white border border-white/15 rounded-lg cursor-pointer">
+                  <UserCircle2 className="w-4 h-4 text-[#FF6B2B]" />
+                  <span className="max-w-[120px] truncate">{currentUser.name.split(" ")[0]}</span>
+                </button>
+                <button type="button" onClick={onLogout} aria-label="Sign out" className="p-2 text-slate-300 hover:text-white border border-white/10 rounded-lg cursor-pointer"><LogOut className="w-4 h-4" /></button>
+              </div>
+            ) : (
+              <button type="button" onClick={onOpenAuth} className="hidden sm:inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-200 hover:text-white border border-white/15 rounded-lg cursor-pointer">
+                <UserCircle2 className="w-4 h-4" />
+                <span>Sign In</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenCart}
@@ -197,6 +220,14 @@ export function Header({
           >
             Local Delivery
           </button>
+          {currentUser ? (
+            <>
+              <button type="button" onClick={() => { setMobileMenuOpen(false); onOpenAccount(); }} className="text-left py-2.5 px-2 text-sm font-medium text-slate-200 hover:text-white">My Account ({currentUser.name.split(" ")[0]})</button>
+              <button type="button" onClick={() => { setMobileMenuOpen(false); onLogout(); }} className="text-left py-2.5 px-2 text-sm font-medium text-slate-300 hover:text-white">Sign Out</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => { setMobileMenuOpen(false); onOpenAuth(); }} className="text-left py-2.5 px-2 text-sm font-medium text-slate-200 hover:text-white">Sign In / Create Account</button>
+          )}
           <button
             type="button"
             onClick={() => {

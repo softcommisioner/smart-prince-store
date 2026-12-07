@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { Document } from "mongodb";
+import { randomBytes } from "node:crypto";
 import {
   COLLECTIONS,
   PRIMARY_STORE_ID,
@@ -19,6 +20,7 @@ import {
   logActivity,
   resetProductCatalog,
   verifyPassword,
+  hashPassword,
 } from "./server/db/index";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -553,11 +555,14 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
 
       const orderId = await nextOrderId();
       const createdAt = new Date().toISOString();
+      const authUser = await getAuthUser(req);
       const doc = {
         id: orderId,
         createdAt,
         customerName,
         phone,
+        customerEmail: asString(body.customerEmail).toLowerCase() || (authUser ? String(authUser.email || "") : ""),
+        userId: asString(body.userId) || (authUser ? String(authUser.id || "") : ""),
         district: deliveryZone === "kigali-pickup" ? "Kigali Store Pickup" : district,
         address: deliveryZone === "kigali-pickup" ? "KG 161 ST, KG 153 St, Kigali, Rwanda" : address,
         deliveryZone,
@@ -665,6 +670,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       const rentals = await getCollection(COLLECTIONS.rentals);
       const count = await rentals.countDocuments();
       const id = `RNT-${1001 + count + Math.floor(Math.random() * 20)}`;
+      const authUser = await getAuthUser(req);
       const doc = {
         id,
         createdAt: new Date().toISOString(),
@@ -672,7 +678,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         productName: String(product.name ?? "Product"),
         customerName,
         phone,
-        email,
+        email: email || (authUser ? String(authUser.email || "") : ""),
+        userId: authUser ? String(authUser.id || "") : "",
         startDate,
         endDate,
         durationDays,
@@ -709,6 +716,83 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   // ---------------------------------------------------------------------------
   // Auth + activity logs
   // ---------------------------------------------------------------------------
+    async function getAuthUser(req: Request) {
+    const header = String(req.headers.authorization || "");
+    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+    if (!token) return null;
+    const users = await getCollection(COLLECTIONS.users);
+    const user = await users.findOne({ sessionToken: token });
+    return user;
+  }
+
+  function safeUser(user: any) {
+    return {
+      id: user.id ?? null,
+      name: user.name ?? "",
+      email: user.email,
+      role: user.role ?? "customer",
+      phone: user.phone ?? "",
+      shopName: user.shopName ?? "",
+      businessType: user.businessType ?? "",
+      location: user.location ?? "",
+      sellerStatus: user.sellerStatus ?? null,
+      storeId: user.storeId ?? PRIMARY_STORE_ID,
+      sessionToken: user.sessionToken ?? undefined,
+    };
+  }
+
+  app.post(
+    "/api/auth/register",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const role = asString(body.role, "customer");
+      const name = asString(body.name);
+      const email = asString(body.email).toLowerCase();
+      const phone = asString(body.phone);
+      const password = asString(body.password);
+      const shopName = asString(body.shopName);
+      const businessType = asString(body.businessType);
+      const location = asString(body.location);
+
+      if (!["customer", "seller"].includes(role)) throw new HttpError(400, "Invalid account type.");
+      if (name.length < 2) throw new HttpError(400, "Please enter your full name.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Please enter a valid email.");
+      if (phone.length < 9) throw new HttpError(400, "Please enter a valid phone number.");
+      if (password.length < 4) throw new HttpError(400, "Password must be at least 4 characters.");
+      if (role === "seller") {
+        if (shopName.length < 2) throw new HttpError(400, "Shop name is required for sellers.");
+        if (location.length < 2) throw new HttpError(400, "Location is required for sellers.");
+      }
+
+      const users = await getCollection(COLLECTIONS.users);
+      const existing = await users.findOne({ email });
+      if (existing) throw new HttpError(409, "An account with this email already exists.");
+
+      const now = new Date();
+      const userDoc: any = {
+        id: `usr-${Date.now()}-${Math.floor(Math.random()*1000)}`,
+        name,
+        email,
+        phone,
+        role,
+        passwordHash: hashPassword(password),
+        sessionToken: randomBytes(24).toString("hex"),
+        storeId: PRIMARY_STORE_ID,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (role === "seller") {
+        userDoc.shopName = shopName;
+        userDoc.businessType = businessType || "Electronics";
+        userDoc.location = location;
+        userDoc.sellerStatus = "pending";
+      }
+      await users.insertOne(userDoc);
+      void logActivity("auth.register", "user", userDoc.id, { role, email });
+      res.status(201).json({ user: safeUser(userDoc) });
+    }),
+  );
+
   app.post(
     "/api/auth/login",
     asyncHandler(async (req, res) => {
@@ -721,19 +805,115 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       const user = await users.findOne({ email });
       if (!user || !verifyPassword(password, String(user.passwordHash ?? ""))) {
         void logActivity("auth.failed", "user", email);
-        throw new HttpError(401, "Invalid Super Admin email or password.");
+        throw new HttpError(401, "Invalid email or password.");
       }
 
+      const sessionToken = randomBytes(24).toString("hex");
+      await users.updateOne({ email }, { $set: { sessionToken, updatedAt: new Date() } });
       void logActivity("auth.login", "user", String(user.id ?? email));
-      res.json({
-        user: {
-          id: user.id ?? null,
-          name: user.name ?? "Super Admin",
-          email: user.email,
-          role: user.role ?? "super_admin",
-          storeId: user.storeId ?? PRIMARY_STORE_ID,
-        },
-      });
+      res.json({ user: safeUser({ ...user, sessionToken }) });
+    }),
+  );
+
+  app.get(
+    "/api/auth/me",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+      res.json({ user: safeUser(user) });
+    }),
+  );
+
+  app.post(
+    "/api/auth/logout",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (user) {
+        const users = await getCollection(COLLECTIONS.users);
+        await users.updateOne({ id: user.id }, { $unset: { sessionToken: "" }, $set: { updatedAt: new Date() } });
+      }
+      res.json({ ok: true });
+    }),
+  );
+
+  app.get(
+    "/api/my/orders",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+      const orders = await getCollection(COLLECTIONS.orders);
+      const email = String(user.email || "").toLowerCase();
+      const phone = String(user.phone || "");
+      const docs = await orders.find({ $or: [{ userId: user.id }, { customerEmail: email }, { phone }] }).sort({ createdAt: -1 }).toArray();
+      res.json({ orders: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.get(
+    "/api/my/rentals",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+      const rentals = await getCollection(COLLECTIONS.rentals);
+      const email = String(user.email || "").toLowerCase();
+      const phone = String(user.phone || "");
+      const docs = await rentals.find({ $or: [{ userId: user.id }, { email }, { phone }] }).sort({ createdAt: -1 }).toArray();
+      res.json({ rentals: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.get(
+    "/api/my/products",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+      if (user.role !== "seller" && user.role !== "super_admin") throw new HttpError(403, "Seller account required.");
+      const products = await getCollection(COLLECTIONS.products);
+      const filter = user.role === "super_admin" ? {} : { sellerId: user.id };
+      const docs = await products.find(filter).sort({ createdAt: -1 }).toArray();
+      res.json({ products: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.post(
+    "/api/my/products",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+      if (user.role !== "seller" && user.role !== "super_admin") throw new HttpError(403, "Seller account required.");
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const products = await getCollection(COLLECTIONS.products);
+      const now = new Date();
+      const fields = buildProductFields(body, true);
+      const id = asString(body.id) || `sp-seller-${Date.now()}`;
+      const sku = asString(body.sku) || generateSku();
+      const doc: any = {
+        id,
+        sku,
+        name: fields.name,
+        brand: fields.brand,
+        category: fields.category,
+        priceFrw: fields.priceFrw,
+        stock: fields.stock ?? 0,
+        featured: false,
+        imageUrl: fields.imageUrl ?? null,
+        visualPreset: fields.visualPreset ?? "sony-camera",
+        description: fields.description ?? "",
+        specs: fields.specs ?? {},
+        offerType: (fields.offerType as string) ?? "buy",
+        rentalAvailable: Boolean(fields.rentalAvailable ?? false),
+        rentalPricePerDayFrw: (fields.rentalPricePerDayFrw as number) ?? 0,
+        rentalDepositFrw: (fields.rentalDepositFrw as number) ?? 0,
+        sellerId: user.id,
+        sellerName: user.name ?? "",
+        shopName: user.shopName ?? "",
+        sellerStatus: user.sellerStatus ?? "pending",
+        createdAt: now,
+        updatedAt: now,
+      };
+      await products.insertOne(doc);
+      void logActivity("product.seller_create", "product", id, { sellerId: user.id, name: doc.name });
+      res.status(201).json({ product: stripMongo(doc) });
     }),
   );
 

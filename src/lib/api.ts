@@ -6,6 +6,8 @@
   Product,
   RentalRequest,
   RentalStatus,
+  AuthUser,
+  UserRole,
 } from "../types/store";
 
 export interface StoreRecord {
@@ -53,6 +55,8 @@ export interface NewOrderInput {
   subtotalFrw: number;
   totalFrw: number;
   items: Array<{ productId: string; name: string; priceFrw: number; quantity: number }>;
+  customerEmail?: string;
+  userId?: string;
 }
 
 export interface NewRentalInput {
@@ -65,11 +69,20 @@ export interface NewRentalInput {
   notes?: string;
 }
 
+export function getAuthToken(): string | null {
+  try { return localStorage.getItem("pos_auth_token"); } catch { return null; }
+}
+export function setAuthToken(token: string | null) {
+  try { if (token) localStorage.setItem("pos_auth_token", token); else localStorage.removeItem("pos_auth_token"); } catch {}
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
   const response = await fetch(url, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
@@ -187,6 +200,8 @@ export async function createOrder(input: NewOrderInput): Promise<Order> {
     subtotalFrw: input.subtotalFrw,
     totalFrw: input.totalFrw,
     items: input.items,
+    customerEmail: input.customerEmail,
+    userId: input.userId,
   };
   const data = await request<{ order: Order }>("/api/orders", {
     method: "POST",
@@ -239,12 +254,76 @@ export async function updateRentalStatus(id: string, status: RentalStatus): Prom
 export async function loginAdmin(
   email: string,
   password: string,
-): Promise<{ id: string; name: string; email: string; role: string }> {
-  const data = await request<{
-    user: { id: string; name: string; email: string; role: string };
-  }>("/api/auth/login", {
+): Promise<AuthUser> {
+  const data = await request<{ user: AuthUser }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
   return data.user;
+}
+
+export interface RegisterInput {
+  role: "customer" | "seller";
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  shopName?: string;
+  businessType?: string;
+  location?: string;
+}
+
+export async function registerAccount(input: RegisterInput): Promise<AuthUser> {
+  const data = await request<{ user: AuthUser & { sessionToken?: string } }>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (data.user.sessionToken) setAuthToken(data.user.sessionToken);
+  return data.user;
+}
+
+export async function loginAccount(email: string, password: string): Promise<AuthUser> {
+  const data = await request<{ user: AuthUser & { sessionToken?: string } }>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+  if (data.user.sessionToken) setAuthToken(data.user.sessionToken);
+  return data.user;
+}
+
+export async function fetchMe(): Promise<AuthUser | null> {
+  try {
+    const data = await request<{ user: AuthUser }>("/api/auth/me");
+    return data.user;
+  } catch {
+    return null;
+  }
+}
+
+export async function logoutAccount(): Promise<void> {
+  try { await request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }); } catch {}
+  setAuthToken(null);
+}
+
+export async function fetchMyProducts(): Promise<Product[]> {
+  const data = await request<{ products: Product[] }>("/api/my/products");
+  return data.products ?? [];
+}
+
+export async function createMyProduct(input: Partial<Product>): Promise<Product> {
+  const data = await request<{ product: Product }>("/api/my/products", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.product;
+}
+
+export async function fetchMyOrders(): Promise<Order[]> {
+  const data = await request<{ orders: Order[] }>("/api/my/orders");
+  return data.orders ?? [];
+}
+
+export async function fetchMyRentals(): Promise<RentalRequest[]> {
+  const data = await request<{ rentals: RentalRequest[] }>("/api/my/rentals");
+  return data.rentals ?? [];
 }

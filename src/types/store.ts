@@ -108,3 +108,18 @@ export interface StoreInfo {
   email: string;
   address: string;
 }
+
+export type UserRole = "super_admin" | "customer" | "seller";
+export type SellerStatus = "pending" | "approved" | "suspended";
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  phone?: string;
+  shopName?: string;
+  businessType?: string;
+  location?: string;
+  sellerStatus?: SellerStatus;
+}

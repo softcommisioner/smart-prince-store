@@ -8,6 +8,8 @@ import { LocalDeliverySection } from "./components/LocalDeliverySection";
 import { ProductDetailModal } from "./components/ProductDetailModal";
 import { ShoppingAssistantWidget } from "./components/ShoppingAssistantWidget";
 import { SuperAdminView } from "./components/SuperAdminView";
+import { AuthModal } from "./components/AuthModal";
+import { AccountView } from "./components/AccountView";
 import { INITIAL_ORDERS, INITIAL_PRODUCTS } from "./data/catalog";
 import {
   createCategory,
@@ -25,6 +27,8 @@ import {
   type CategoryRecord,
   type StoreRecord,
   updateRentalStatus,
+  fetchMe,
+  logoutAccount,
 } from "./lib/api";
 import {
   CartItem,
@@ -36,6 +40,7 @@ import {
   Product,
   RentalRequest,
   RentalStatus,
+  AuthUser,
 } from "./types/store";
 
 const CART_STORAGE_KEY = "smart_prince_cart_v1";
@@ -85,8 +90,10 @@ export default function App() {
   const [store, setStore] = useState<StoreRecord | null>(null);
   const [dataState, setDataState] = useState<"loading" | "online" | "offline">("loading");
 
-  const [activeView, setActiveView] = useState<"storefront" | "admin">("storefront");
+  const [activeView, setActiveView] = useState<"storefront" | "admin" | "account">("storefront");
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
 
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -105,6 +112,7 @@ export default function App() {
         if (cancelled) return;
         setProducts((data.products ?? []).map(normalizeProduct));
         setOrders(Array.isArray(data.orders) ? data.orders : []);
+        if (data.rentals) setRentals(data.rentals);
         setCategories(
           data.categories && data.categories.length > 0 ? data.categories : DEFAULT_CATEGORIES,
         );
@@ -120,6 +128,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    void fetchMe().then((u) => { if (u) setCurrentUser(u); });
   }, []);
 
   useEffect(() => {
@@ -248,6 +260,17 @@ export default function App() {
     setProducts((prev) => [normalizeProduct(created), ...prev]);
   };
 
+  const handleAuth = (user: AuthUser) => {
+    setCurrentUser(user);
+    setAuthOpen(false);
+  };
+
+  const handleLogout = async () => {
+    await logoutAccount();
+    setCurrentUser(null);
+    if (activeView === "account") setActiveView("storefront");
+  };
+
   const handleUpdateProduct = async (productId: string, updates: Product) => {
     const updated = await updateProduct(productId, updates);
     setProducts((prev) =>
@@ -329,11 +352,15 @@ export default function App() {
         activeView={activeView}
         selectedCategory={selectedCategory}
         categories={categoryNames}
+        currentUser={currentUser}
         onOpenCart={() => setCartOpen(true)}
         onNavigateStore={handleNavigateStore}
         onToggleAdmin={() =>
           setActiveView((prev) => (prev === "admin" ? "storefront" : "admin"))
         }
+        onOpenAuth={() => setAuthOpen(true)}
+        onOpenAccount={() => { if (currentUser) setActiveView("account"); else setAuthOpen(true); }}
+        onLogout={() => void handleLogout()}
       />
 
       <main className="flex-1">
@@ -356,6 +383,13 @@ export default function App() {
             onAddCategory={handleAddCategory}
             onUpdateCategory={handleUpdateCategory}
             onDeleteCategory={handleDeleteCategory}
+          />
+        ) : activeView === "account" && currentUser ? (
+          <AccountView
+            user={currentUser}
+            onLogout={() => void handleLogout()}
+            onBack={() => setActiveView("storefront")}
+            onProductCreated={(p) => setProducts((prev) => [normalizeProduct(p), ...prev.filter((x) => x.id !== p.id)])}
           />
         ) : (
           <>
@@ -406,6 +440,8 @@ export default function App() {
       />
 
       <ShoppingAssistantWidget products={products} />
+
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
     </div>
   );
 }
