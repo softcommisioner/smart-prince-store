@@ -3,9 +3,10 @@
 interface FooterProps {
   onOpenAdmin: () => void;
   onSelectCategory: (category: string) => void;
+  showAdminLink?: boolean;
 }
 
-export function Footer({ onOpenAdmin, onSelectCategory }: FooterProps) {
+export function Footer({ onOpenAdmin, onSelectCategory, showAdminLink = false }: FooterProps) {
   return (
     <footer className="bg-slate-900 text-slate-300 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -53,13 +54,15 @@ export function Footer({ onOpenAdmin, onSelectCategory }: FooterProps) {
               >
                 Phones &amp; Tablets
               </button>
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="hover:text-[#FF5500] transition-colors cursor-pointer"
-              >
-                Super Admin Console
-              </button>
+              {showAdminLink && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="hover:text-[#FF5500] transition-colors cursor-pointer"
+                >
+                  Super Admin Console
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -10,6 +10,7 @@ interface HeaderProps {
   selectedCategory: string;
   categories?: string[];
   currentUser: AuthUser | null;
+  canAccessAdmin?: boolean;
   onOpenCart: () => void;
   onNavigateStore: (category?: string, anchorId?: string) => void;
   onToggleAdmin: () => void;
@@ -24,6 +25,7 @@ export function Header({
   selectedCategory,
   categories,
   currentUser,
+  canAccessAdmin = false,
   onOpenCart,
   onNavigateStore,
   onToggleAdmin,
@@ -87,20 +89,22 @@ export function Header({
             >
               Delivery
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onToggleAdmin();
-              }}
-              className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer underline-offset-4 ${
-                activeView === "admin"
-                  ? "text-[#FF6B2B] font-semibold underline"
-                  : "hover:text-white hover:underline"
-              }`}
-            >
-              Admin
-            </button>
+            {canAccessAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onToggleAdmin();
+                }}
+                className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer underline-offset-4 ${
+                  activeView === "admin"
+                    ? "text-[#FF6B2B] font-semibold underline"
+                    : "hover:text-white hover:underline"
+                }`}
+              >
+                Admin
+              </button>
+            )}
           </nav>
 
           {/* Zone 3: Account + Cart + Mobile Trigger */}
@@ -228,16 +232,18 @@ export function Header({
           ) : (
             <button type="button" onClick={() => { setMobileMenuOpen(false); onOpenAuth(); }} className="text-left py-2.5 px-2 text-sm font-medium text-slate-200 hover:text-white">Sign In / Create Account</button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onToggleAdmin();
-            }}
-            className="text-left py-2.5 px-2 text-sm font-semibold text-[#FF6B2B]"
-          >
-            {activeView === "admin" ? "Back to Storefront" : "Super Admin"}
-          </button>
+          {canAccessAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onToggleAdmin();
+              }}
+              className="text-left py-2.5 px-2 text-sm font-semibold text-[#FF6B2B]"
+            >
+              {activeView === "admin" ? "Back to Storefront" : "Super Admin"}
+            </button>
+          )}
         </div>
       )}
     </header>

@@ -94,6 +94,8 @@ export default function App() {
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const role = String(currentUser?.role || "");
+  const canAccessAdmin = role === "super_admin" || role === "admin" || role === "superAdmin";
 
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -131,7 +133,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void fetchMe().then((u) => { if (u) setCurrentUser(u); });
+    if (window.location.pathname === "/admin") setActiveView("admin");
+    void fetchMe().then((u) => {
+      if (u) {
+        setCurrentUser(u);
+        const r = String(u.role || "");
+        if ((r === "super_admin" || r === "admin" || r === "superAdmin") && window.location.pathname === "/admin") {
+          setAdminAuthenticated(true);
+          setActiveView("admin");
+        }
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -263,12 +275,18 @@ export default function App() {
   const handleAuth = (user: AuthUser) => {
     setCurrentUser(user);
     setAuthOpen(false);
+    const r = String(user.role || "");
+    if (r === "super_admin" || r === "admin" || r === "superAdmin") {
+      setAdminAuthenticated(true);
+      if (window.location.pathname === "/admin") setActiveView("admin");
+    }
   };
 
   const handleLogout = async () => {
     await logoutAccount();
     setCurrentUser(null);
-    if (activeView === "account") setActiveView("storefront");
+    setAdminAuthenticated(false);
+    if (activeView === "account" || activeView === "admin") setActiveView("storefront");
   };
 
   const handleUpdateProduct = async (productId: string, updates: Product) => {
@@ -353,11 +371,13 @@ export default function App() {
         selectedCategory={selectedCategory}
         categories={categoryNames}
         currentUser={currentUser}
+        canAccessAdmin={canAccessAdmin}
         onOpenCart={() => setCartOpen(true)}
         onNavigateStore={handleNavigateStore}
-        onToggleAdmin={() =>
-          setActiveView((prev) => (prev === "admin" ? "storefront" : "admin"))
-        }
+        onToggleAdmin={() => {
+          if (!canAccessAdmin) { setAuthOpen(true); return; }
+          setActiveView((prev) => (prev === "admin" ? "storefront" : "admin"));
+        }}
         onOpenAuth={() => setAuthOpen(true)}
         onOpenAccount={() => { if (currentUser) setActiveView("account"); else setAuthOpen(true); }}
         onLogout={() => void handleLogout()}
@@ -418,10 +438,12 @@ export default function App() {
 
       <Footer
         onOpenAdmin={() => {
+          if (!canAccessAdmin) { setAuthOpen(true); return; }
           setActiveView("admin");
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         onSelectCategory={(cat) => handleNavigateStore(cat, "catalog-section")}
+        showAdminLink={canAccessAdmin}
       />
 
       <ProductDetailModal

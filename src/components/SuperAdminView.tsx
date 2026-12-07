@@ -158,7 +158,7 @@ export function SuperAdminView({
     setIsLoggingIn(true);
     try {
       const user = await loginAdmin(email, password);
-      if (user.role !== "super_admin") {
+      if (user.role !== "super_admin" && (user.role as string) !== "admin" && (user.role as string) !== "superAdmin") {
         setAuthError("This account does not have Super Admin access.");
         return;
       }
