@@ -154,6 +154,14 @@ function buildProductFields(body: Record<string, unknown>, isCreate: boolean) {
     const imageUrl = normalizeImageUrl(body.imageUrl);
     if (imageUrl) fields.imageUrl = imageUrl;
   }
+  if (body.offerType !== undefined) {
+    const offerType = asString(body.offerType, "buy");
+    if (!["buy","rent","both"].includes(offerType)) throw new HttpError(400, "Invalid offer type.");
+    fields.offerType = offerType;
+  }
+  if (body.rentalPricePerDayFrw !== undefined) fields.rentalPricePerDayFrw = Math.max(0, Math.round(asNumber(body.rentalPricePerDayFrw, 0)));
+  if (body.rentalAvailable !== undefined) fields.rentalAvailable = Boolean(body.rentalAvailable);
+  if (body.rentalDepositFrw !== undefined) fields.rentalDepositFrw = Math.max(0, Math.round(asNumber(body.rentalDepositFrw, 0)));
   return fields;
 }
 
@@ -262,17 +270,19 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   app.get(
     "/api/bootstrap",
     asyncHandler(async (_req, res) => {
-      const [stores, categories, products, orders] = await Promise.all([
+      const [stores, categories, products, orders, rentals] = await Promise.all([
         getCollection(COLLECTIONS.stores),
         getCollection(COLLECTIONS.categories),
         getCollection(COLLECTIONS.products),
         getCollection(COLLECTIONS.orders),
+        getCollection(COLLECTIONS.rentals),
       ]);
-      const [store, categoryDocs, productDocs, orderDocs] = await Promise.all([
+      const [store, categoryDocs, productDocs, orderDocs, rentalDocs] = await Promise.all([
         stores.findOne({ id: PRIMARY_STORE_ID }),
         categories.find({}).sort({ order: 1, name: 1 }).toArray(),
         products.find({}).sort({ featured: -1, createdAt: -1 }).toArray(),
         orders.find({}).sort({ createdAt: -1 }).toArray(),
+        rentals.find({}).sort({ createdAt: -1 }).toArray(),
       ]);
 
       res.setHeader("Cache-Control", "no-store");
@@ -281,6 +291,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         categories: categoryDocs.map((doc) => stripMongo(doc)),
         products: productDocs.map((doc) => stripMongo(doc)),
         orders: orderDocs.map((doc) => stripMongo(doc)),
+        rentals: rentalDocs.map((doc) => stripMongo(doc)),
       });
     }),
   );
@@ -344,6 +355,10 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         visualPreset: fields.visualPreset ?? "sony-camera",
         description: fields.description ?? "",
         specs: fields.specs ?? {},
+        offerType: (fields.offerType as string) ?? "buy",
+        rentalAvailable: Boolean(fields.rentalAvailable ?? (fields.offerType === "rent" || fields.offerType === "both")),
+        rentalPricePerDayFrw: (fields.rentalPricePerDayFrw as number) ?? 0,
+        rentalDepositFrw: (fields.rentalDepositFrw as number) ?? 0,
         createdAt: now,
         updatedAt: now,
       };
@@ -598,6 +613,99 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     }),
   );
 
+
+  // ---------------------------------------------------------------------------
+  // Rentals (camera/gear rental requests)
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/rentals",
+    asyncHandler(async (_req, res) => {
+      const rentals = await getCollection(COLLECTIONS.rentals);
+      const docs = await rentals.find({}).sort({ createdAt: -1 }).toArray();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ rentals: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.post(
+    "/api/rentals",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const productId = asString(body.productId);
+      const customerName = asString(body.customerName);
+      const phone = asString(body.phone).replace(/\s+/g, "");
+      const email = asString(body.email);
+      const startDate = asString(body.startDate);
+      const endDate = asString(body.endDate);
+      const notes = asString(body.notes).slice(0, 1000);
+
+      if (!productId) throw new HttpError(400, "Product is required.");
+      if (customerName.length < 2) throw new HttpError(400, "Please provide your full name.");
+      if (phone.length < 9) throw new HttpError(400, "Please provide a valid phone number.");
+      if (!startDate || !endDate) throw new HttpError(400, "Start and end dates are required.");
+
+      const start = new Date(startDate + "T00:00:00Z");
+      const end = new Date(endDate + "T00:00:00Z");
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        throw new HttpError(400, "Invalid rental dates.");
+      }
+      const durationDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+      if (durationDays < 1) throw new HttpError(400, "End date must be on or after start date.");
+      if (durationDays > 90) throw new HttpError(400, "Rental duration cannot exceed 90 days.");
+
+      const products = await getCollection(COLLECTIONS.products);
+      const product = await products.findOne({ id: productId });
+      if (!product) throw new HttpError(404, "Product not found.");
+      const offerType = String(product.offerType ?? "buy");
+      const rentalAvailable = Boolean(product.rentalAvailable) || offerType === "rent" || offerType === "both";
+      if (!rentalAvailable) throw new HttpError(400, "This product is not available for rent.");
+      const dailyRateFrw = Math.max(0, Math.round(asNumber(product.rentalPricePerDayFrw, 0)));
+      if (dailyRateFrw <= 0) throw new HttpError(400, "Rental price is not configured for this product.");
+
+      const rentals = await getCollection(COLLECTIONS.rentals);
+      const count = await rentals.countDocuments();
+      const id = `RNT-${1001 + count + Math.floor(Math.random() * 20)}`;
+      const doc = {
+        id,
+        createdAt: new Date().toISOString(),
+        productId,
+        productName: String(product.name ?? "Product"),
+        customerName,
+        phone,
+        email,
+        startDate,
+        endDate,
+        durationDays,
+        dailyRateFrw,
+        totalFrw: dailyRateFrw * durationDays,
+        depositFrw: Math.max(0, Math.round(asNumber(product.rentalDepositFrw, 0))),
+        notes,
+        status: "Pending" as const,
+        updatedAt: new Date(),
+      };
+      await rentals.insertOne(doc);
+      void logActivity("rental.create", "rental", id, { productId, totalFrw: doc.totalFrw });
+      res.status(201).json({ rental: stripMongo(doc) });
+    }),
+  );
+
+  app.patch(
+    "/api/rentals/:id/status",
+    asyncHandler(async (req, res) => {
+      const status = asString((req.body ?? {}).status);
+      const allowed = ["Pending", "Approved", "Returned", "Cancelled"];
+      if (!allowed.includes(status)) throw new HttpError(400, "Invalid rental status.");
+      const rentals = await getCollection(COLLECTIONS.rentals);
+      const result = await rentals.findOneAndUpdate(
+        { id: req.params.id },
+        { $set: { status, updatedAt: new Date() } },
+        { returnDocument: "after" },
+      );
+      if (!result) throw new HttpError(404, "Rental request not found.");
+      void logActivity("rental.status", "rental", req.params.id, { status });
+      res.json({ rental: stripMongo(result) });
+    }),
+  );
   // ---------------------------------------------------------------------------
   // Auth + activity logs
   // ---------------------------------------------------------------------------

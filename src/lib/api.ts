@@ -1,9 +1,11 @@
-import type {
+﻿import type {
   DeliveryZone,
   Order,
   OrderStatus,
   PaymentMethod,
   Product,
+  RentalRequest,
+  RentalStatus,
 } from "../types/store";
 
 export interface StoreRecord {
@@ -37,6 +39,7 @@ export interface BootstrapPayload {
   categories: CategoryRecord[];
   products: Product[];
   orders: Order[];
+  rentals?: RentalRequest[];
 }
 
 export interface NewOrderInput {
@@ -50,6 +53,16 @@ export interface NewOrderInput {
   subtotalFrw: number;
   totalFrw: number;
   items: Array<{ productId: string; name: string; priceFrw: number; quantity: number }>;
+}
+
+export interface NewRentalInput {
+  productId: string;
+  customerName: string;
+  phone: string;
+  email?: string;
+  startDate: string;
+  endDate: string;
+  notes?: string;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -197,6 +210,30 @@ export async function deleteOrder(id: string): Promise<void> {
   await request<{ ok: boolean }>(`/api/orders/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export async function fetchRentals(): Promise<RentalRequest[]> {
+  const data = await request<{ rentals: RentalRequest[] }>("/api/rentals");
+  return data.rentals ?? [];
+}
+
+export async function createRental(input: NewRentalInput): Promise<RentalRequest> {
+  const data = await request<{ rental: RentalRequest }>("/api/rentals", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.rental;
+}
+
+export async function updateRentalStatus(id: string, status: RentalStatus): Promise<RentalRequest> {
+  const data = await request<{ rental: RentalRequest }>(
+    `/api/rentals/${encodeURIComponent(id)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    },
+  );
+  return data.rental;
 }
 
 export async function loginAdmin(

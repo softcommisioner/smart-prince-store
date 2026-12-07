@@ -19,6 +19,7 @@ export const SEED_CATEGORIES = [
   "Cameras",
   "Camera Parts",
   "Security Cameras",
+  "Photography Accessories",
 ] as const;
 
 function slugify(value: string): string {
@@ -111,6 +112,30 @@ export async function seedDatabase(): Promise<void> {
       await products.insertMany(docs);
     }
     console.log(`[Seed] Inserted ${docs.length} sample PRINCE ONLINE STORE products.`);
+  }
+
+  const rentals = db.collection(COLLECTIONS.rentals);
+  const rentalCount = await rentals.countDocuments();
+  if (rentalCount === 0) {
+    await rentals.insertOne({
+      id: "RNT-1001",
+      createdAt: now.toISOString(),
+      productId: "sp-cam-sony-a7iv",
+      productName: "Sony Alpha A7 IV Mirrorless + 50mm f/1.4 Kit",
+      customerName: "Sample Customer",
+      phone: "+250788000000",
+      email: "sample@example.com",
+      startDate: new Date(now.getTime() + 86400000).toISOString().slice(0, 10),
+      endDate: new Date(now.getTime() + 3 * 86400000).toISOString().slice(0, 10),
+      durationDays: 3,
+      dailyRateFrw: 85000,
+      totalFrw: 255000,
+      depositFrw: 200000,
+      notes: "Sample rental request for testing.",
+      status: "Pending",
+      updatedAt: now,
+    });
+    console.log("[Seed] Inserted sample rental request.");
   }
 
   console.log(

@@ -28,6 +28,7 @@ export const COLLECTIONS = {
   categories: "categories",
   products: "products",
   orders: "orders",
+  rentals: "rentals",
   users: "users",
   activityLogs: "activity_logs",
 } as const;
@@ -79,6 +80,8 @@ export async function ensureIndexes(): Promise<void> {
         db.collection(COLLECTIONS.products).createIndex({ category: 1 }),
         db.collection(COLLECTIONS.orders).createIndex({ id: 1 }, { unique: true }),
         db.collection(COLLECTIONS.orders).createIndex({ createdAt: -1 }),
+        db.collection(COLLECTIONS.rentals).createIndex({ id: 1 }, { unique: true }),
+        db.collection(COLLECTIONS.rentals).createIndex({ createdAt: -1 }),
         db.collection(COLLECTIONS.users).createIndex({ email: 1 }, { unique: true }),
         db
           .collection(COLLECTIONS.activityLogs)

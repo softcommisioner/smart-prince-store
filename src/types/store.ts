@@ -1,4 +1,4 @@
-export type ProductCategory = string;
+﻿export type ProductCategory = string;
 
 export const PRODUCT_CATEGORIES: ProductCategory[] = [
   "Phones & Tablets",
@@ -8,6 +8,7 @@ export const PRODUCT_CATEGORIES: ProductCategory[] = [
   "Cameras",
   "Camera Parts",
   "Security Cameras",
+  "Photography Accessories",
 ];
 
 export type ProductVisualPreset =
@@ -25,6 +26,8 @@ export type ProductVisualPreset =
   | "nvme-ssd"
   | "solar-ptz";
 
+export type ProductOfferType = "buy" | "rent" | "both";
+
 export interface Product {
   id: string;
   sku: string;
@@ -38,6 +41,10 @@ export interface Product {
   visualPreset: ProductVisualPreset;
   description: string;
   specs: Record<string, string>;
+  offerType?: ProductOfferType;
+  rentalPricePerDayFrw?: number;
+  rentalAvailable?: boolean;
+  rentalDepositFrw?: number;
 }
 
 export interface CartItem {
@@ -72,6 +79,26 @@ export interface Order {
   totalFrw: number;
   status: OrderStatus;
   items: OrderItemSnapshot[];
+}
+
+export type RentalStatus = "Pending" | "Approved" | "Returned" | "Cancelled";
+
+export interface RentalRequest {
+  id: string;
+  createdAt: string;
+  productId: string;
+  productName: string;
+  customerName: string;
+  phone: string;
+  email?: string;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  dailyRateFrw: number;
+  totalFrw: number;
+  depositFrw?: number;
+  notes?: string;
+  status: RentalStatus;
 }
 
 export interface StoreInfo {

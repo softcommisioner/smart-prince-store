@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, Pause, Play } from "lucide-react";
+﻿import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { STORE_INFO } from "../data/catalog";
 
@@ -10,7 +10,6 @@ interface HeroSlide {
   category: string;
   imageUrl: string;
   imageAlt: string;
-  align?: "left" | "center";
 }
 
 const HERO_SLIDES: HeroSlide[] = [
@@ -19,33 +18,50 @@ const HERO_SLIDES: HeroSlide[] = [
     kicker: "Smart Security for Home & Business",
     title: "CCTV HD Cameras",
     description:
-      "Crystal-clear 4K surveillance systems with night vision, motion alerts, and local Kigali stock ready for same-day delivery.",
+      "Crystal-clear HD surveillance with night vision, motion alerts, and local Kigali stock ready for same-day delivery.",
     category: "Security Cameras",
     imageUrl: "/src/assets/images/hero_slide_cctv_dark_1796507067608.jpg",
     imageAlt: "HD CCTV security camera system mounted for professional surveillance",
-    align: "left",
   },
   {
-    id: "premium-headset",
-    kicker: "Immersive Sound. Everyday Comfort.",
-    title: "Premium Headsets & Audio",
+    id: "ptz-security-camera",
+    kicker: "360° Coverage. Smart Tracking.",
+    title: "PTZ Security Cameras",
     description:
-      "Shop original headsets, earbuds, and audio gear with rich sound, clear calls, and trusted warranty support in Rwanda.",
+      "Pan-tilt-zoom cameras with remote control, smart tracking, and reliable outdoor protection for homes and businesses.",
+    category: "Security Cameras",
+    imageUrl: "/src/assets/images/product_security_camera_1796506150502.jpg",
+    imageAlt: "PTZ security camera for smart outdoor and indoor monitoring",
+  },
+  {
+    id: "premium-headphones",
+    kicker: "Immersive Sound. Everyday Comfort.",
+    title: "Premium Headphones",
+    description:
+      "Original headphones and audio gear with rich sound, clear calls, and trusted warranty support in Rwanda.",
     category: "Electronics",
     imageUrl: "/src/assets/images/hero_electronics_showcase_1796506149406.jpg",
-    imageAlt: "Premium electronics and audio gear showcase at PRINCE ONLINE STORE",
-    align: "left",
+    imageAlt: "Premium headphones and electronics showcase at PRINCE ONLINE STORE",
   },
   {
-    id: "premium-laptop",
+    id: "latest-iphone",
+    kicker: "Original. Sealed. In Kigali.",
+    title: "Latest iPhones",
+    description:
+      "Shop genuine iPhones with local warranty, FRW pricing, and fast delivery or pickup from PRINCE ONLINE STORE.",
+    category: "Phones & Tablets",
+    imageUrl: "/src/assets/images/hero_slide_iphone_dark_1796507069106.jpg",
+    imageAlt: "Latest flagship iPhone displayed in a premium dark studio setting",
+  },
+  {
+    id: "modern-laptops",
     kicker: "Power for Work, School & Creativity",
     title: "Modern Laptops",
     description:
-      "Fast, reliable laptops for creators, professionals, and students - all genuine, priced in FRW, and available locally.",
+      "Fast, reliable laptops for creators, professionals, and students - genuine, priced in FRW, and available locally.",
     category: "Laptops & Computers",
     imageUrl: "/src/assets/images/hero_slide_laptop_dark_1796507069219.jpg",
     imageAlt: "Modern premium laptop displayed in a dark studio setting",
-    align: "left",
   },
 ];
 
@@ -76,7 +92,7 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
   return (
     <section id="top" className="bg-slate-950">
       <div
-        className="relative w-full min-h-[560px] sm:min-h-[640px] lg:min-h-[760px] overflow-hidden bg-slate-950"
+        className="relative w-full min-h-[520px] sm:min-h-[600px] lg:min-h-[720px] overflow-hidden bg-slate-950"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
         onFocus={() => setIsPaused(true)}
@@ -84,7 +100,6 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
         aria-roledescription="carousel"
         aria-label="PRINCE ONLINE STORE featured products"
       >
-        {/* Full-bleed slides */}
         {HERO_SLIDES.map((slide, index) => {
           const isActive = index === activeSlide;
           return (
@@ -103,45 +118,43 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                   isActive ? "scale-105" : "scale-100"
                 }`}
               />
-              {/* Dark/gradient overlay for text readability */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/65 to-slate-950/20"
+                className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-slate-950/15"
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/20"
+                className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/10 to-slate-950/25"
               />
 
-              {/* Slide content */}
               <div className="relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center">
                 <div
-                  className={`max-w-2xl py-20 sm:py-24 lg:py-28 transition-all duration-700 ${
+                  className={`max-w-xl py-20 sm:py-24 lg:py-28 transition-all duration-700 ${
                     isActive ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
                   }`}
                 >
-                  <p className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold tracking-[0.18em] uppercase text-[#FF7A45] mb-4">
-                    <span className="w-8 h-px bg-[#FF5500]" aria-hidden="true" />
+                  <p className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold tracking-[0.18em] uppercase text-[#FF7A45] mb-3">
+                    <span className="w-7 h-px bg-[#FF5500]" aria-hidden="true" />
                     {slide.kicker}
                   </p>
 
                   <h1
-                    className="font-display text-4xl sm:text-5xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.02] mb-5"
+                    className="font-display text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight text-white leading-[1.05] mb-4"
                     style={{ textWrap: "balance" }}
                   >
                     {slide.title}
                   </h1>
 
-                  <p className="text-base sm:text-lg text-slate-200/90 leading-relaxed max-w-xl mb-8">
+                  <p className="text-sm sm:text-base lg:text-lg text-slate-200/90 leading-relaxed max-w-lg mb-7">
                     {slide.description}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-3.5">
                     <button
                       type="button"
                       tabIndex={isActive ? 0 : -1}
                       onClick={() => onSelectCategory(slide.category)}
-                      className="inline-flex items-center gap-2 px-7 py-3.5 bg-[#FF5500] hover:bg-[#E64D00] text-white text-sm sm:text-base font-semibold rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-[#FF5500]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      className="inline-flex items-center gap-2 px-6 py-3 bg-[#FF5500] hover:bg-[#E64D00] text-white text-sm font-semibold rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-[#FF5500]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
                       <span>Shop Now</span>
                       <ArrowRight className="w-4 h-4" />
@@ -152,7 +165,7 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                       target="_blank"
                       rel="noopener noreferrer"
                       tabIndex={isActive ? 0 : -1}
-                      className="inline-flex items-center gap-2 px-5 py-3.5 bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm sm:text-base font-medium rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 backdrop-blur-sm"
+                      className="inline-flex items-center gap-2 px-4 py-3 bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-medium rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 backdrop-blur-sm"
                     >
                       <MessageCircle className="w-4 h-4 text-[#FF7A45]" />
                       <span className="tabular-nums font-mono text-xs sm:text-sm">
@@ -161,8 +174,8 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                     </a>
                   </div>
 
-                  <p className="mt-8 text-xs sm:text-sm text-slate-300/80">
-                    {STORE_INFO.name} · {STORE_INFO.address}
+                  <p className="mt-7 text-xs text-slate-300/80">
+                    {STORE_INFO.name} - {STORE_INFO.address}
                   </p>
                 </div>
               </div>
@@ -170,7 +183,6 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
           );
         })}
 
-        {/* Prev / Next controls */}
         <button
           type="button"
           onClick={goPrev}
@@ -189,7 +201,6 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
           <ChevronRight className="w-5 h-5" />
         </button>
 
-        {/* Bottom controls: dots + pause */}
         <div className="absolute bottom-6 sm:bottom-8 left-0 right-0 z-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5" role="tablist" aria-label="Choose slide">
@@ -223,15 +234,13 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
           </div>
         </div>
 
-        {/* Slide counter */}
-        <div className="absolute top-5 right-4 sm:right-8 z-20 text-white/80 text-xs sm:text-sm font-mono tabular-nums bg-black/20 backdrop-blur-sm border border-white/10 rounded-full px-3 py-1.5">
+        <div className="absolute top-5 right-4 sm:right-8 z-20 text-white/80 text-xs font-mono tabular-nums bg-black/20 backdrop-blur-sm border border-white/10 rounded-full px-3 py-1.5">
           <span className="text-white font-semibold">{String(activeSlide + 1).padStart(2, "0")}</span>
           <span className="mx-1 text-white/50">/</span>
           <span>{String(HERO_SLIDES.length).padStart(2, "0")}</span>
         </div>
       </div>
 
-      {/* Store Guarantee Strip */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div>
@@ -241,9 +250,9 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
             </p>
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-900">All-Rwanda Dispatch</p>
+            <p className="text-sm font-semibold text-slate-900">Camera Rental & Gear</p>
             <p className="text-xs text-slate-500 mt-0.5">
-              Next-day express delivery to Musanze, Rubavu, Huye, and Rusizi.
+              Rent cameras, lenses, lights, tripods, and accessories in Kigali.
             </p>
           </div>
           <div>

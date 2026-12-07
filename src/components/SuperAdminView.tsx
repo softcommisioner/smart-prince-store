@@ -28,6 +28,7 @@ import { ProductVisual } from "./ProductVisual";
 interface SuperAdminViewProps {
   products: Product[];
   orders: Order[];
+  rentals?: import("../types/store").RentalRequest[];
   categories: CategoryRecord[];
   store: StoreRecord | null;
   isAuthenticated: boolean;
@@ -40,6 +41,7 @@ interface SuperAdminViewProps {
   onResetCatalog: () => Promise<void> | void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => Promise<void> | void;
+  onUpdateRentalStatus?: (id: string, status: import("../types/store").RentalStatus) => Promise<void> | void;
   onAddCategory: (name: string) => Promise<void> | void;
   onUpdateCategory: (categoryId: string, name: string) => Promise<void> | void;
   onDeleteCategory: (categoryId: string) => Promise<void> | void;
@@ -73,6 +75,7 @@ const DEFAULT_SPECS_INPUT = "Condition: Brand New Sealed\nWarranty: 12 Months Ki
 export function SuperAdminView({
   products,
   orders,
+  rentals = [],
   categories,
   store,
   isAuthenticated,
@@ -85,6 +88,7 @@ export function SuperAdminView({
   onResetCatalog,
   onUpdateOrderStatus,
   onDeleteOrder,
+  onUpdateRentalStatus,
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
@@ -98,7 +102,7 @@ export function SuperAdminView({
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [adminEmail, setAdminEmail] = useState("iceprinceempire@gmail.com");
 
-  const [activeTab, setActiveTab] = useState<"inventory" | "orders" | "categories">(
+  const [activeTab, setActiveTab] = useState<"inventory" | "orders" | "rentals" | "categories">(
     "inventory",
   );
 
@@ -115,6 +119,9 @@ export function SuperAdminView({
   const [customImageUrl, setCustomImageUrl] = useState("");
   const [description, setDescription] = useState("");
   const [specsInput, setSpecsInput] = useState(DEFAULT_SPECS_INPUT);
+  const [offerType, setOfferType] = useState<"buy" | "rent" | "both">("buy");
+  const [rentalPricePerDayFrw, setRentalPricePerDayFrw] = useState("");
+  const [rentalDepositFrw, setRentalDepositFrw] = useState("");
   const [formNotice, setFormNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -140,6 +147,9 @@ export function SuperAdminView({
     setCustomImageUrl("");
     setDescription("");
     setSpecsInput(DEFAULT_SPECS_INPUT);
+    setOfferType("buy");
+    setRentalPricePerDayFrw("");
+    setRentalDepositFrw("");
   };
 
   const handleLogin = async (e: FormEvent) => {
@@ -177,6 +187,9 @@ export function SuperAdminView({
         .map(([key, value]) => `${key}: ${value}`)
         .join("\n") || DEFAULT_SPECS_INPUT,
     );
+    setOfferType((product.offerType as "buy"|"rent"|"both") ?? "buy");
+    setRentalPricePerDayFrw(product.rentalPricePerDayFrw ? String(product.rentalPricePerDayFrw) : "");
+    setRentalDepositFrw(product.rentalDepositFrw ? String(product.rentalDepositFrw) : "");
     setFormNotice(null);
     setFormError(null);
     window.setTimeout(() => {

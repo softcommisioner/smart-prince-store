@@ -186,6 +186,9 @@ export function CatalogSection({
                         <span className="font-mono text-base font-semibold text-slate-900 tabular-nums">
                           {formatFrw(product.priceFrw)}
                         </span>
+                        {(product.rentalAvailable || product.offerType === 'rent' || product.offerType === 'both') && Number(product.rentalPricePerDayFrw) > 0 && (
+                          <p className="text-[11px] text-[#FF5500] font-medium mt-0.5">Rent {formatFrw(Number(product.rentalPricePerDayFrw))}/day</p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -197,6 +200,7 @@ export function CatalogSection({
                         >
                           <Eye className="w-4 h-4" />
                         </button>
+                        {product.offerType !== 'rent' && (
                         <button
                           type="button"
                           disabled={outOfStock}
@@ -210,6 +214,16 @@ export function CatalogSection({
                           <Plus className="w-3.5 h-3.5" />
                           <span>{isJustAdded ? "Added" : "Add to Cart"}</span>
                         </button>
+                        )}
+                        {product.offerType === 'rent' && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenProduct(product)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer bg-[#FF5500] hover:bg-[#E04800] text-white"
+                        >
+                          <span>Rent</span>
+                        </button>
+                        )}
                       </div>
                     </div>
                   </div>

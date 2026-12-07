@@ -24,6 +24,7 @@ import {
   updateProduct,
   type CategoryRecord,
   type StoreRecord,
+  updateRentalStatus,
 } from "./lib/api";
 import {
   CartItem,
@@ -33,6 +34,8 @@ import {
   PaymentMethod,
   PRODUCT_CATEGORIES,
   Product,
+  RentalRequest,
+  RentalStatus,
 } from "./types/store";
 
 const CART_STORAGE_KEY = "smart_prince_cart_v1";
@@ -74,6 +77,7 @@ const DEFAULT_CATEGORIES: CategoryRecord[] = PRODUCT_CATEGORIES.map((name, index
 export default function App() {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [rentals, setRentals] = useState<RentalRequest[]>([]);
   const [cart, setCart] = useState<CartItem[]>(() =>
     loadStored<CartItem[]>(CART_STORAGE_KEY, []),
   );
@@ -268,6 +272,15 @@ export default function App() {
     await deleteProduct(productId);
     setProducts((prev) => prev.filter((p) => p.id !== productId));
     setCart((prev) => prev.filter((c) => c.product.id !== productId));
+  };
+
+  const handleUpdateRentalStatus = async (id: string, status: RentalStatus) => {
+    try {
+      const updated = await updateRentalStatus(id, status);
+      setRentals((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    } catch (error) {
+      console.error("[PRINCE ONLINE STORE] Failed to update rental:", error);
+    }
   };
 
   const handleResetCatalog = async () => {
