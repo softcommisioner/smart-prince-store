@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   DeliveryZone,
   Order,
   OrderStatus,
@@ -95,10 +95,17 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    const message =
-      payload && typeof payload === "object" && "error" in payload
-        ? String((payload as { error?: unknown }).error)
-        : `Request failed (${response.status}).`;
+    let message = `Request failed (${response.status}).`;
+    if (payload && typeof payload === "object") {
+      const p = payload as any;
+      if (typeof p.error === "string") message = p.error;
+      else if (p.error && typeof p.error === "object") {
+        const e = p.error as any;
+        message = String(e.message || message);
+        if (e.code !== undefined && e.code !== null && e.code !== "") message += ` (code: ${e.code})`;
+        if (e.name && e.name !== "Error") message = `${e.name}: ${message}`;
+      } else if (typeof p.message === "string") message = p.message;
+    }
     throw new Error(message);
   }
 

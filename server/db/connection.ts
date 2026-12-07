@@ -1,4 +1,4 @@
-﻿import { MongoClient, type Db, type Collection, type Document } from "mongodb";
+import { MongoClient, type Db, type Collection, type Document } from "mongodb";
 
 const DB_NAME = "smart_prince_store";
 
@@ -44,6 +44,8 @@ export function getClientPromise(): Promise<MongoClient> {
       maxPoolSize: 10,
       minPoolSize: 0,
       serverSelectionTimeoutMS: 8000,
+      connectTimeoutMS: 8000,
+      socketTimeoutMS: 12000,
       retryWrites: true,
     });
     cache.clientPromise = client.connect().catch((error) => {

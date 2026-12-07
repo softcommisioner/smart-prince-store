@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { createApp } from "../server";
 import { initDatabase } from "../server/db/index";
 
@@ -28,10 +28,29 @@ function getApp() {
   return appPromise;
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === "string" && error) return error;
-  try { return JSON.stringify(error); } catch { return "Internal server error"; }
+function sanitizeErrorMessage(message: string): string {
+  // Never expose credentials/connection strings in API responses.
+  return message
+    .replace(/mongodb(+srv)?://[^@s]+@/gi, "mongodb://<credentials>@")
+    .replace(/(MONGODB_URI|password|pwd|user|username)=[^&s]+/gi, "$1=<redacted>");
+}
+
+function errorDetails(error: unknown) {
+  const e = error as any;
+  const raw =
+    error instanceof Error && error.message
+      ? error.message
+      : typeof error === "string" && error
+        ? error
+        : "Internal server error";
+  return {
+    ok: false as const,
+    error: {
+      name: typeof e?.name === "string" ? e.name : "Error",
+      code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : undefined,
+      message: sanitizeErrorMessage(raw),
+    },
+  };
 }
 
 export default async function handler(req: any, res: any) {
@@ -39,10 +58,10 @@ export default async function handler(req: any, res: any) {
     const app = await getApp();
     return app(req, res);
   } catch (error) {
-    const message = errorMessage(error);
-    console.error("[API] Serverless handler error:", message);
+    const payload = errorDetails(error);
+    console.error("[API] Serverless handler error:", payload.error.message);
     res.status(500);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.end(JSON.stringify({ ok: false, error: message }));
+    res.end(JSON.stringify(payload));
   }
 }

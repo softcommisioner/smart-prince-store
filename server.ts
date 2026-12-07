@@ -1074,10 +1074,21 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   // Central error handler - always JSON for API routes.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const status = err instanceof HttpError ? err.status : 500;
-    const message = err instanceof Error ? err.message : "Unexpected server error.";
+    const e = err as any;
+    const raw = err instanceof Error ? err.message : "Unexpected server error.";
+    const message = raw
+      .replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb://<credentials>@")
+      .replace(/(MONGODB_URI|password|pwd|user|username)=[^&\s]+/gi, "$1=<redacted>");
     if (status >= 500) console.error("[API] Unhandled error:", err);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.status(status).json({ error: message });
+    res.status(status).json({
+      ok: false,
+      error: {
+        name: typeof e?.name === "string" ? e.name : "Error",
+        code: typeof e?.code === "string" || typeof e?.code === "number" ? e.code : undefined,
+        message,
+      },
+    });
   });
 
   return app;
