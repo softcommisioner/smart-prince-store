@@ -1,5 +1,4 @@
-import "dotenv/config";
-import type { Request, Response } from "express";
+﻿import "dotenv/config";
 import { createApp } from "../server";
 import { initDatabase } from "../server/db/index";
 
@@ -29,15 +28,21 @@ function getApp() {
   return appPromise;
 }
 
-export default async function handler(req: Request, res: Response) {
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "string" && error) return error;
+  try { return JSON.stringify(error); } catch { return "Internal server error"; }
+}
+
+export default async function handler(req: any, res: any) {
   try {
     const app = await getApp();
     return app(req, res);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Internal server error";
+    const message = errorMessage(error);
     console.error("[API] Serverless handler error:", message);
-    res.statusCode = 500;
+    res.status(500);
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.end(JSON.stringify({ error: "Service temporarily unavailable. Please try again.", detail: process.env.NODE_ENV === "production" ? undefined : message }));
+    res.end(JSON.stringify({ ok: false, error: message }));
   }
 }
