@@ -30,6 +30,14 @@ import {
 } from "../lib/api";
 import { compressImageFile } from "../lib/image";
 import {
+  EMPTY_PAYMENT_FORM,
+  PaymentDetailsFields,
+  isPaymentFormValid,
+  paymentDetailsToForm,
+  paymentFormToDetails,
+  type PaymentFormValue,
+} from "./PaymentDetailsFields";
+import {
   Order,
   OrderStatus,
   PRODUCT_CATEGORIES,
@@ -181,6 +189,7 @@ export function SuperAdminView({
   const [userShopName, setUserShopName] = useState("");
   const [userBusinessType, setUserBusinessType] = useState(DEFAULT_BUSINESS_TYPE);
   const [userLocation, setUserLocation] = useState("");
+  const [userPaymentForm, setUserPaymentForm] = useState<PaymentFormValue>(EMPTY_PAYMENT_FORM);
   const [isUserSaving, setIsUserSaving] = useState(false);
 
   useEffect(() => {
@@ -454,6 +463,7 @@ export function SuperAdminView({
     setUserShopName("");
     setUserBusinessType(DEFAULT_BUSINESS_TYPE);
     setUserLocation("");
+    setUserPaymentForm(EMPTY_PAYMENT_FORM);
   };
 
   const handleEditUser = (record: AdminUserRecord) => {
@@ -467,6 +477,7 @@ export function SuperAdminView({
     setUserShopName(record.shopName ?? "");
     setUserBusinessType(record.businessType || DEFAULT_BUSINESS_TYPE);
     setUserLocation(record.location ?? "");
+    setUserPaymentForm(paymentDetailsToForm(record.paymentDetails));
     setUsersError(null);
     setUserNotice(null);
     window.setTimeout(() => {
@@ -480,6 +491,12 @@ export function SuperAdminView({
     e.preventDefault();
     setUsersError(null);
     setUserNotice(null);
+    if (userAccountType === "seller" && !isPaymentFormValid(userPaymentForm)) {
+      setUsersError(
+        "Add a complete bank account or a mobile money number with the registered name for this seller.",
+      );
+      return;
+    }
     setIsUserSaving(true);
     try {
       const base = {
@@ -491,6 +508,8 @@ export function SuperAdminView({
         shopName: userAccountType === "seller" ? userShopName.trim() : undefined,
         businessType: userAccountType === "seller" ? userBusinessType.trim() : undefined,
         location: userAccountType === "seller" ? userLocation.trim() : undefined,
+        paymentDetails:
+          userAccountType === "seller" ? paymentFormToDetails(userPaymentForm) : undefined,
       };
 
       if (editingUser) {
@@ -1383,6 +1402,18 @@ export function SuperAdminView({
                       </div>
                     </>
                   )}
+
+                  <div>
+                    <span className="block text-xs font-semibold text-slate-700 mb-1">
+                      Seller Payout Details
+                    </span>
+                    <PaymentDetailsFields
+                      value={userPaymentForm}
+                      onChange={setUserPaymentForm}
+                      disabled={isUserSaving}
+                      compact
+                    />
+                  </div>
                 </>
               )}
 
@@ -1480,7 +1511,23 @@ export function SuperAdminView({
                             </select>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-slate-700">{record.storeName || "—"}</td>
+                        <td className="py-3 px-4 text-slate-700">
+                          <div>{record.storeName || "—"}</div>
+                          {record.accountType === "seller" &&
+                            (record.paymentDetails?.bankAccounts?.length ? (
+                              <div className="mt-1 text-[11px] text-slate-500">
+                                {record.paymentDetails.bankAccounts[0].bankName} ·{" "}
+                                {record.paymentDetails.bankAccounts[0].accountNumber}
+                              </div>
+                            ) : record.paymentDetails?.mobileMoney ? (
+                              <div className="mt-1 text-[11px] text-slate-500">
+                                {record.paymentDetails.mobileMoney.provider} ·{" "}
+                                {record.paymentDetails.mobileMoney.number}
+                              </div>
+                            ) : (
+                              <div className="mt-1 text-[11px] text-rose-500">No payout details</div>
+                            ))}
+                        </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1">
                             <button

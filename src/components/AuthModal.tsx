@@ -2,6 +2,13 @@ import { X, User, Store, LogIn, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { loginAccount, registerAccount } from "../lib/api";
 import type { AuthUser } from "../types/store";
+import {
+  EMPTY_PAYMENT_FORM,
+  PaymentDetailsFields,
+  isPaymentFormValid,
+  paymentFormToDetails,
+  type PaymentFormValue,
+} from "./PaymentDetailsFields";
 
 interface Props {
   open: boolean;
@@ -19,6 +26,7 @@ export function AuthModal({ open, onClose, onAuth }: Props) {
   const [shopName, setShopName] = useState("");
   const [businessType, setBusinessType] = useState("Cameras & Electronics");
   const [location, setLocation] = useState("");
+  const [paymentForm, setPaymentForm] = useState<PaymentFormValue>(EMPTY_PAYMENT_FORM);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,11 +42,25 @@ export function AuthModal({ open, onClose, onAuth }: Props) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (mode === "signup" && role === "seller" && !isPaymentFormValid(paymentForm)) {
+      setError("Add a complete bank account or a mobile money number with the registered name so buyers can pay you.");
+      return;
+    }
     setLoading(true);
     try {
       const user = mode === "signin"
         ? await loginAccount(email.trim(), password)
-        : await registerAccount({ role, name: name.trim(), email: email.trim(), phone: phone.trim(), password, shopName: shopName.trim(), businessType, location: location.trim() });
+        : await registerAccount({
+            role,
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim(),
+            password,
+            shopName: shopName.trim(),
+            businessType,
+            location: location.trim(),
+            ...(role === "seller" ? { paymentDetails: paymentFormToDetails(paymentForm) } : {}),
+          });
       onAuth(user);
       onClose();
       setPassword("");
@@ -99,7 +121,8 @@ export function AuthModal({ open, onClose, onAuth }: Props) {
                     <input value={businessType} onChange={(e) => setBusinessType(e.target.value)} placeholder="Business type (e.g. Cameras)" className={inputCls} />
                     <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location (e.g. Kigali) *" className={inputCls} required />
                   </div>
-                  <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 leading-relaxed">Seller accounts are saved for review/approval. You can sign in and add listings from your vendor dashboard.</p>
+                  <PaymentDetailsFields value={paymentForm} onChange={setPaymentForm} compact />
+                  <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 leading-relaxed">Seller accounts are saved for review/approval. Your payout account is shown to buyers at checkout.</p>
                 </>
               )}
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password *" className={inputCls} required minLength={4} />

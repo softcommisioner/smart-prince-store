@@ -8,15 +8,22 @@
   Truck,
   Store,
 } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
+  DEFAULT_STORE_PAYMENT_DETAILS,
   FREE_KIGALI_DELIVERY_THRESHOLD_FRW,
   KIGALI_COURIER_FEE_FRW,
+  STORE_BUSINESS_NAME,
+  STORE_BUSINESS_TAGLINE,
   STORE_INFO,
+  STORE_PAYMENT_EMAIL,
+  STORE_PAYMENT_PHONE,
   UPCOUNTRY_RWANDA_FEE_FRW,
   formatFrw,
 } from "../data/catalog";
+import { fetchSellerPaymentDetails, type SellerPaymentRecord } from "../lib/api";
 import { CartItem, DeliveryZone, Order, PaymentMethod } from "../types/store";
+import { PaymentDetailsPanel, type PaymentDetailGroup } from "./PaymentDetailsPanel";
 import { ProductVisual } from "./ProductVisual";
 
 interface CartDrawerProps {
@@ -69,6 +76,74 @@ export function CartDrawer({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("MTN MoMo on Delivery");
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sellerPayments, setSellerPayments] = useState<Record<string, SellerPaymentRecord>>({});
+
+  const sellerIdsKey = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          items
+            .map((item) => item.product.sellerId)
+            .filter((id): id is string => Boolean(id && id.trim())),
+        ),
+      )
+        .sort()
+        .join(","),
+    [items],
+  );
+
+  useEffect(() => {
+    if (!isOpen || !sellerIdsKey) {
+      setSellerPayments({});
+      return;
+    }
+    let cancelled = false;
+    fetchSellerPaymentDetails(sellerIdsKey.split(","))
+      .then((records) => {
+        if (cancelled) return;
+        const map: Record<string, SellerPaymentRecord> = {};
+        for (const record of records) map[record.id] = record;
+        setSellerPayments(map);
+      })
+      .catch(() => {
+        if (!cancelled) setSellerPayments({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, sellerIdsKey]);
+
+  const paymentGroups = useMemo<PaymentDetailGroup[]>(() => {
+    const groups = new Map<string, PaymentDetailGroup>();
+    for (const item of items) {
+      const sellerId = item.product.sellerId;
+      const key = sellerId && sellerId.trim() ? sellerId : "__default_store__";
+      if (groups.has(key)) continue;
+      if (key === "__default_store__") {
+        groups.set(key, {
+          id: key,
+          title: STORE_INFO.name,
+          subtitle: "Main store catalog items",
+          paymentDetails: DEFAULT_STORE_PAYMENT_DETAILS,
+          isDefaultStore: true,
+          businessName: STORE_BUSINESS_NAME,
+          tagline: STORE_BUSINESS_TAGLINE,
+          contactPhone: STORE_PAYMENT_PHONE,
+          contactEmail: STORE_PAYMENT_EMAIL,
+        });
+      } else {
+        const record = sellerPayments[key];
+        groups.set(key, {
+          id: key,
+          title: record?.shopName || item.product.shopName || item.product.sellerName || "Seller",
+          subtitle: record?.location || (record?.sellerType === "personal" ? "Personal seller" : "Verified seller"),
+          paymentDetails: record?.paymentDetails ?? null,
+          contactPhone: record?.phone,
+        });
+      }
+    }
+    return Array.from(groups.values());
+  }, [items, sellerPayments]);
 
   if (!isOpen) return null;
 
@@ -513,6 +588,16 @@ export function CartDrawer({
                   <option value="Cash on Delivery">Cash on Delivery (COD)</option>
                 </select>
               </div>
+
+              {paymentGroups.length > 0 && (
+                <div className="pt-1">
+                  <PaymentDetailsPanel
+                    groups={paymentGroups}
+                    heading="Payment Details by Seller"
+                    description="Pay each seller directly. Main store items use the official PRINCE accounts below."
+                  />
+                </div>
+              )}
             </form>
           )}
         </div>

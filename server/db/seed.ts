@@ -1,4 +1,13 @@
-import { INITIAL_PRODUCTS, STORE_INFO } from "../../src/data/catalog.js";
+import {
+  DEFAULT_STORE_BANK_ACCOUNTS,
+  DEFAULT_STORE_PAYMENT_DETAILS,
+  INITIAL_PRODUCTS,
+  STORE_BUSINESS_NAME,
+  STORE_BUSINESS_TAGLINE,
+  STORE_INFO,
+  STORE_PAYMENT_EMAIL,
+  STORE_PAYMENT_PHONE,
+} from "../../src/data/catalog.js";
 import { hashPassword } from "./auth.js";
 import { COLLECTIONS, getCollection, getDb } from "./connection.js";
 
@@ -46,6 +55,12 @@ export async function seedDatabase(): Promise<void> {
         whatsappUrl: STORE_INFO.whatsappUrl,
         email: STORE_INFO.email,
         address: STORE_INFO.address,
+        businessName: STORE_BUSINESS_NAME,
+        businessTagline: STORE_BUSINESS_TAGLINE,
+        paymentPhone: STORE_PAYMENT_PHONE,
+        paymentEmail: STORE_PAYMENT_EMAIL,
+        bankAccounts: DEFAULT_STORE_BANK_ACCOUNTS,
+        paymentDetails: DEFAULT_STORE_PAYMENT_DETAILS,
         currency: "FRW",
         country: "Rwanda",
         updatedAt: now,

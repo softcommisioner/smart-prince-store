@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { Document } from "mongodb";
+import type { BankAccount, MobileMoneyAccount, PaymentDetails } from "./src/types/store.js";
 import { randomBytes } from "node:crypto";
 import {
   COLLECTIONS,
@@ -135,6 +136,76 @@ function sanitizeSpecs(value: unknown): Record<string, string> {
     if (key && val) specs[key] = val;
   }
   return specs;
+}
+
+function sanitizeBankAccount(value: unknown): BankAccount | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const bankName = asString(raw.bankName).slice(0, 120);
+  const accountNumber = asString(raw.accountNumber).replace(/\s+/g, "").slice(0, 40);
+  const accountName = asString(raw.accountName).slice(0, 120);
+  if (!bankName || !accountNumber || !accountName) return null;
+  return { bankName, accountNumber, accountName };
+}
+
+function sanitizeMobileMoney(value: unknown): MobileMoneyAccount | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const provider = asString(raw.provider, "MTN MoMo").slice(0, 60) || "MTN MoMo";
+  const number = asString(raw.number).replace(/[^\d+]/g, "").slice(0, 20);
+  const accountName = asString(raw.accountName).slice(0, 120);
+  if (!number || !accountName) return null;
+  return { provider, number, accountName };
+}
+
+function sanitizePaymentDetails(value: unknown): PaymentDetails {
+  const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const banksRaw = Array.isArray(raw.bankAccounts) ? raw.bankAccounts : [];
+  const bankAccounts = banksRaw
+    .slice(0, 6)
+    .map((entry) => sanitizeBankAccount(entry))
+    .filter((entry): entry is BankAccount => Boolean(entry));
+  return {
+    bankAccounts,
+    mobileMoney: sanitizeMobileMoney(raw.mobileMoney),
+  };
+}
+
+function paymentDetailsFromBody(body: Record<string, unknown>): PaymentDetails {
+  if (body.paymentDetails && typeof body.paymentDetails === "object") {
+    return sanitizePaymentDetails(body.paymentDetails);
+  }
+  const hasBankInput = body.bankName !== undefined || body.bankAccountNumber !== undefined || body.bankAccountName !== undefined;
+  const hasMomoInput = body.momoNumber !== undefined || body.momoAccountName !== undefined;
+  return sanitizePaymentDetails({
+    bankAccounts: hasBankInput
+      ? [
+          {
+            bankName: body.bankName,
+            accountNumber: body.bankAccountNumber,
+            accountName: body.bankAccountName,
+          },
+        ]
+      : [],
+    mobileMoney: hasMomoInput
+      ? {
+          provider: body.momoProvider,
+          number: body.momoNumber,
+          accountName: body.momoAccountName,
+        }
+      : null,
+  });
+}
+
+function hasValidPaymentDetails(details: PaymentDetails | null | undefined): boolean {
+  if (!details) return false;
+  const bankOk = details.bankAccounts.some(
+    (bank) => bank.bankName && bank.accountNumber && bank.accountName,
+  );
+  const momoOk = Boolean(
+    details.mobileMoney && details.mobileMoney.number && details.mobileMoney.accountName,
+  );
+  return bankOk || momoOk;
 }
 
 function normalizeImageUrl(value: unknown): string | undefined {
@@ -776,6 +847,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   }
 
   function safeUser(user: any) {
+    const details = sanitizePaymentDetails(user.paymentDetails);
+    const hasDetails = details.bankAccounts.length > 0 || Boolean(details.mobileMoney);
     return {
       id: user.id ?? null,
       name: user.name ?? "",
@@ -788,6 +861,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       sellerType: user.sellerType ?? null,
       sellerStatus: user.sellerStatus ?? null,
       storeId: user.storeId ?? PRIMARY_STORE_ID,
+      storeName: user.shopName ?? "",
+      paymentDetails: hasDetails ? details : null,
       sessionToken: user.sessionToken ?? undefined,
     };
   }
@@ -813,6 +888,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     const sellerType =
       accountType === "seller" ? (user.sellerType === "shop" ? "shop" : "personal") : null;
     const store = user.storeId ? storesById.get(String(user.storeId)) : null;
+    const details = sanitizePaymentDetails(user.paymentDetails);
+    const hasDetails = details.bankAccounts.length > 0 || Boolean(details.mobileMoney);
     return {
       id: user.id ?? null,
       name: user.name ?? "",
@@ -827,6 +904,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       sellerStatus: user.sellerStatus ?? null,
       storeId: user.storeId ?? null,
       storeName: store ? String(store.name ?? "") : user.shopName ?? "",
+      paymentDetails: hasDetails ? details : null,
       createdAt: user.createdAt ?? null,
       updatedAt: user.updatedAt ?? null,
     };
@@ -843,6 +921,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     email: string;
     location: string;
     ownerId?: string | null;
+    paymentDetails?: PaymentDetails | null;
   }): Promise<string> {
     const stores = await getCollection(COLLECTIONS.stores);
     const now = new Date();
@@ -856,6 +935,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
               phone: input.phone,
               email: input.email,
               address: input.location,
+              ...(input.paymentDetails ? { paymentDetails: input.paymentDetails } : {}),
               updatedAt: now,
             },
           },
@@ -877,6 +957,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       currency: "FRW",
       country: "Rwanda",
       ownerId: input.ownerId ?? null,
+      ...(input.paymentDetails ? { paymentDetails: input.paymentDetails } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -911,6 +992,14 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         if (role === "seller") {
           if (shopName.length < 2) throw new HttpError(400, "Shop name is required for sellers.");
           if (location.length < 2) throw new HttpError(400, "Location is required for sellers.");
+          const details = paymentDetailsFromBody(body);
+          if (!hasValidPaymentDetails(details)) {
+            throw new HttpError(
+              400,
+              "Please provide at least one payout account: a bank account (bank, number, account name) or a mobile money number with account name.",
+            );
+          }
+          body.paymentDetails = details;
         }
 
         const users = await getCollection(COLLECTIONS.users);
@@ -935,6 +1024,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
           userDoc.businessType = businessType || "Electronics";
           userDoc.location = location;
           userDoc.sellerStatus = "pending";
+          userDoc.sellerType = "shop";
+          userDoc.paymentDetails = sanitizePaymentDetails(body.paymentDetails);
         }
         await users.insertOne(userDoc);
         void logActivity("auth.register", "user", userDoc.id, { role, email });
@@ -1084,6 +1175,76 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     }),
   );
 
+  app.patch(
+    "/api/my/payment",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+      if (user.role !== "seller") throw new HttpError(403, "Seller account required.");
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const details = paymentDetailsFromBody(body);
+      if (!hasValidPaymentDetails(details)) {
+        throw new HttpError(
+          400,
+          "Add at least one payout account: a bank account (bank, number, account name) or a mobile money number with account name.",
+        );
+      }
+      const users = await getCollection(COLLECTIONS.users);
+      const now = new Date();
+      await users.updateOne(
+        { id: user.id },
+        { $set: { paymentDetails: details, updatedAt: now } },
+      );
+      if (user.storeId && String(user.storeId) !== PRIMARY_STORE_ID) {
+        const stores = await getCollection(COLLECTIONS.stores);
+        await stores.updateOne(
+          { id: user.storeId },
+          { $set: { paymentDetails: details, updatedAt: now } },
+        );
+      }
+      void logActivity("seller.payment_update", "user", String(user.id ?? ""), {
+        banks: details.bankAccounts.length,
+        mobileMoney: Boolean(details.mobileMoney),
+      });
+      res.json({ user: safeUser({ ...user, paymentDetails: details, updatedAt: now }) });
+    }),
+  );
+
+  app.get(
+    "/api/sellers/payment-details",
+    asyncHandler(async (req, res) => {
+      const raw = asString(req.query.ids);
+      const ids = raw
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .slice(0, 50);
+      if (ids.length === 0) {
+        res.json({ sellers: [] });
+        return;
+      }
+      const users = await getCollection(COLLECTIONS.users);
+      const docs = await users.find({ id: { $in: ids }, role: "seller" }).toArray();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        sellers: docs.map((doc) => {
+          const details = sanitizePaymentDetails(doc.paymentDetails);
+          const hasDetails = details.bankAccounts.length > 0 || Boolean(details.mobileMoney);
+          return {
+            id: String(doc.id ?? ""),
+            name: String(doc.name ?? ""),
+            shopName: String(doc.shopName ?? doc.name ?? ""),
+            sellerType: doc.sellerType === "shop" ? "shop" : "personal",
+            sellerStatus: doc.sellerStatus ?? null,
+            phone: String(doc.phone ?? ""),
+            location: String(doc.location ?? ""),
+            paymentDetails: hasDetails ? details : null,
+          };
+        }),
+      });
+    }),
+  );
+
   // ---------------------------------------------------------------------------
   // Admin: Users Management (Super Admin only)
   // ---------------------------------------------------------------------------
@@ -1130,6 +1291,14 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         if (location.length < 2) throw new HttpError(400, "Shop location is required for shop sellers.");
       }
 
+      const paymentDetails = accountType === "seller" ? paymentDetailsFromBody(body) : null;
+      if (accountType === "seller" && !hasValidPaymentDetails(paymentDetails)) {
+        throw new HttpError(
+          400,
+          "Add at least one payout account for the seller: a bank account or a mobile money number.",
+        );
+      }
+
       const users = await getCollection(COLLECTIONS.users);
       const existing = await users.findOne({ email });
       if (existing) throw new HttpError(409, "An account with this email already exists.");
@@ -1145,6 +1314,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
           email,
           location,
           ownerId: userId,
+          paymentDetails,
         });
       }
 
@@ -1165,6 +1335,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         userDoc.businessType = businessType || "Electronics";
         userDoc.location = location || "Kigali, Rwanda";
         userDoc.sellerStatus = "approved";
+        userDoc.paymentDetails = paymentDetails;
       }
 
       await users.insertOne(userDoc);
@@ -1251,6 +1422,31 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         updates.sellerType = nextSellerType;
         updates.shopName = shopName || nextName;
         updates.location = location || "Kigali, Rwanda";
+
+        const paymentProvided =
+          body.paymentDetails !== undefined ||
+          body.bankName !== undefined ||
+          body.bankAccountNumber !== undefined ||
+          body.bankAccountName !== undefined ||
+          body.momoNumber !== undefined ||
+          body.momoAccountName !== undefined;
+        let nextDetails = sanitizePaymentDetails(target.paymentDetails);
+        if (paymentProvided) {
+          nextDetails = paymentDetailsFromBody(body);
+          if (!hasValidPaymentDetails(nextDetails)) {
+            throw new HttpError(
+              400,
+              "Add at least one payout account for the seller: a bank account or a mobile money number.",
+            );
+          }
+          updates.paymentDetails = nextDetails;
+        } else if (currentAccountType !== "seller") {
+          throw new HttpError(
+            400,
+            "Add at least one payout account for the seller: a bank account or a mobile money number.",
+          );
+        }
+
         if (body.businessType !== undefined) {
           updates.businessType = asString(body.businessType).trim() || "Electronics";
         }
@@ -1269,6 +1465,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
             email: nextEmail,
             location: location || "Kigali, Rwanda",
             ownerId: String(target.id ?? ""),
+            paymentDetails: hasValidPaymentDetails(nextDetails) ? nextDetails : undefined,
           });
           updates.storeId = storeId;
         }

@@ -1,9 +1,22 @@
-import { Package, Camera, LogOut, Store, Plus, Loader2 } from "lucide-react";
+import { Package, Camera, LogOut, Store, Plus, Loader2, CreditCard, Save } from "lucide-react";
 import { useEffect, useState } from "react";
-import { createMyProduct, fetchMyProducts, fetchMyOrders, fetchMyRentals } from "../lib/api";
+import {
+  createMyProduct,
+  fetchMyProducts,
+  fetchMyOrders,
+  fetchMyRentals,
+  updateMyPaymentDetails,
+} from "../lib/api";
 import type { AuthUser, Order, Product, RentalRequest } from "../types/store";
 import { formatFrw } from "../data/catalog";
 import { ProductVisual } from "./ProductVisual";
+import {
+  PaymentDetailsFields,
+  isPaymentFormValid,
+  paymentDetailsToForm,
+  paymentFormToDetails,
+  type PaymentFormValue,
+} from "./PaymentDetailsFields";
 
 interface Props {
   user: AuthUser;
@@ -17,10 +30,16 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
   const [rentals, setRentals] = useState<RentalRequest[]>([]);
   const [myProducts, setMyProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"orders" | "rentals" | "listings">("orders");
+  const [tab, setTab] = useState<"orders" | "rentals" | "listings" | "payout">("orders");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [paymentForm, setPaymentForm] = useState<PaymentFormValue>(() =>
+    paymentDetailsToForm(user.paymentDetails),
+  );
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
+  const [paymentErr, setPaymentErr] = useState<string | null>(null);
   // quick listing form
   const [name, setName] = useState(""); const [brand, setBrand] = useState(""); const [category, setCategory] = useState("Cameras");
   const [price, setPrice] = useState(""); const [stock, setStock] = useState("1"); const [desc, setDesc] = useState("");
@@ -43,6 +62,29 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
     })();
     return () => { cancelled = true; };
   }, [user]);
+
+  useEffect(() => {
+    setPaymentForm(paymentDetailsToForm(user.paymentDetails));
+  }, [user]);
+
+  const submitPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPaymentErr(null);
+    setPaymentMsg(null);
+    if (!isPaymentFormValid(paymentForm)) {
+      setPaymentErr("Add a complete bank account or a mobile money number with the registered name.");
+      return;
+    }
+    setPaymentSaving(true);
+    try {
+      await updateMyPaymentDetails(paymentFormToDetails(paymentForm));
+      setPaymentMsg("Payout details saved. Buyers now see these details at checkout.");
+    } catch (e: any) {
+      setPaymentErr(e?.message || "Could not save payout details.");
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
 
   const submitListing = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(null); setMsg(null); setSaving(true);
@@ -72,10 +114,11 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
         </div>
       </div>
 
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         <button onClick={() => setTab("orders")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${tab==='orders'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}>My Orders</button>
         <button onClick={() => setTab("rentals")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${tab==='rentals'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}>My Rentals</button>
         {(user.role==='seller' || user.role==='super_admin') && <button onClick={() => setTab("listings")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${tab==='listings'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}>My Listings</button>}
+        {user.role==='seller' && <button onClick={() => setTab("payout")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${tab==='payout'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}><CreditCard className="w-4 h-4" />Payout Details</button>}
       </div>
 
       {loading ? <div className="flex items-center gap-2 text-slate-500 text-sm"><Loader2 className="w-4 h-4 animate-spin" />Loading...</div> : (
@@ -142,6 +185,63 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
                     </div>
                   ))}</div>
                 )}
+              </div>
+            </div>
+          )}
+
+          {tab === "payout" && user.role === "seller" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <form
+                onSubmit={submitPayment}
+                className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit"
+              >
+                <div>
+                  <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                    <CreditCard className="w-4 h-4 text-[#FF5500]" />
+                    Payout Details
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Buyers see these details at checkout when they order your products.
+                  </p>
+                </div>
+                <PaymentDetailsFields
+                  value={paymentForm}
+                  onChange={setPaymentForm}
+                  disabled={paymentSaving}
+                />
+                {paymentErr && (
+                  <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">
+                    {paymentErr}
+                  </p>
+                )}
+                {paymentMsg && (
+                  <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                    {paymentMsg}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={paymentSaving}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#FF5500] hover:bg-[#E04800] text-white text-sm font-semibold rounded-lg disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  {paymentSaving ? "Saving..." : "Save Payout Details"}
+                </button>
+              </form>
+              <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-5 h-fit space-y-3">
+                <h3 className="text-sm font-bold text-slate-900">How seller payouts work</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  When a buyer checks out, items from your listings are grouped separately and your
+                  bank account or mobile money details are shown only for your products.
+                </p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Payments for the main PRINCE ONLINE STORE catalog go to the store's official
+                  accounts, not to yours.
+                </p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Keep the account holder name exactly as it appears on the bank or mobile money
+                  registration to avoid failed transfers.
+                </p>
               </div>
             </div>
           )}

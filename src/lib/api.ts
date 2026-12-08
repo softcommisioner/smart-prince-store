@@ -3,6 +3,7 @@ import type {
   Order,
   OrderStatus,
   PaymentMethod,
+  PaymentDetails,
   Product,
   RentalRequest,
   RentalStatus,
@@ -21,6 +22,11 @@ export interface StoreRecord {
   address: string;
   currency?: string;
   country?: string;
+  businessName?: string;
+  businessTagline?: string;
+  paymentPhone?: string;
+  paymentEmail?: string;
+  paymentDetails?: PaymentDetails | null;
 }
 
 export interface CategoryRecord {
@@ -54,6 +60,7 @@ export interface AdminUserRecord {
   sellerStatus?: SellerStatus | null;
   storeId?: string | null;
   storeName?: string | null;
+  paymentDetails?: PaymentDetails | null;
   createdAt?: string | null;
   updatedAt?: string | null;
 }
@@ -68,6 +75,7 @@ export interface CreateAdminUserInput {
   shopName?: string;
   businessType?: string;
   location?: string;
+  paymentDetails?: PaymentDetails;
 }
 
 export interface UpdateAdminUserInput {
@@ -81,6 +89,18 @@ export interface UpdateAdminUserInput {
   businessType?: string;
   location?: string;
   sellerStatus?: SellerStatus;
+  paymentDetails?: PaymentDetails;
+}
+
+export interface SellerPaymentRecord {
+  id: string;
+  name: string;
+  shopName: string;
+  sellerType: AdminSellerType;
+  sellerStatus: SellerStatus | null;
+  phone: string;
+  location: string;
+  paymentDetails: PaymentDetails | null;
 }
 
 export interface BootstrapPayload {
@@ -360,6 +380,7 @@ export interface RegisterInput {
   shopName?: string;
   businessType?: string;
   location?: string;
+  paymentDetails?: PaymentDetails;
 }
 
 export async function registerAccount(input: RegisterInput): Promise<AuthUser> {
@@ -419,4 +440,21 @@ export async function fetchMyOrders(): Promise<Order[]> {
 export async function fetchMyRentals(): Promise<RentalRequest[]> {
   const data = await request<{ rentals: RentalRequest[] }>("/api/my/rentals");
   return data.rentals ?? [];
+}
+
+export async function fetchSellerPaymentDetails(ids: string[]): Promise<SellerPaymentRecord[]> {
+  const unique = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean))).slice(0, 50);
+  if (unique.length === 0) return [];
+  const data = await request<{ sellers: SellerPaymentRecord[] }>(
+    `/api/sellers/payment-details?ids=${encodeURIComponent(unique.join(","))}`,
+  );
+  return data.sellers ?? [];
+}
+
+export async function updateMyPaymentDetails(paymentDetails: PaymentDetails): Promise<AuthUser> {
+  const data = await request<{ user: AuthUser }>("/api/my/payment", {
+    method: "PATCH",
+    body: JSON.stringify({ paymentDetails }),
+  });
+  return data.user;
 }

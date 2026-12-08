@@ -45,6 +45,9 @@ export interface Product {
   rentalPricePerDayFrw?: number;
   rentalAvailable?: boolean;
   rentalDepositFrw?: number;
+  sellerId?: string;
+  sellerName?: string;
+  shopName?: string;
 }
 
 export interface CartItem {
@@ -109,6 +112,23 @@ export interface StoreInfo {
   address: string;
 }
 
+export interface BankAccount {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+}
+
+export interface MobileMoneyAccount {
+  provider: string;
+  number: string;
+  accountName: string;
+}
+
+export interface PaymentDetails {
+  bankAccounts: BankAccount[];
+  mobileMoney?: MobileMoneyAccount | null;
+}
+
 export type UserRole = "super_admin" | "customer" | "seller";
 export type SellerStatus = "pending" | "approved" | "suspended";
 
@@ -122,4 +142,7 @@ export interface AuthUser {
   businessType?: string;
   location?: string;
   sellerStatus?: SellerStatus;
+  sellerType?: "personal" | "shop";
+  storeName?: string;
+  paymentDetails?: PaymentDetails | null;
 }
