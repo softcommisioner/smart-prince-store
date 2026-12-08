@@ -1,4 +1,4 @@
-﻿import { Order, Product, StoreInfo } from "../types/store";
+﻿import { Order, Product, StoreInfo } from "../types/store.js";
 
 export const STORE_INFO: StoreInfo = {
   name: "PRINCE ONLINE STORE",

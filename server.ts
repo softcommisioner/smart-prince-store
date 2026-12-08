@@ -27,7 +27,7 @@ import {
   resetProductCatalog,
   verifyPassword,
   hashPassword,
-} from "./server/db/index";
+} from "./server/db/index.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

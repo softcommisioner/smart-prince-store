@@ -1,9 +1,9 @@
-import { COLLECTIONS, connectToDatabase, getDb } from "./connection";
-import { seedDatabase } from "./seed";
+import { COLLECTIONS, connectToDatabase, getDb } from "./connection.js";
+import { seedDatabase } from "./seed.js";
 
-export * from "./connection";
-export * from "./seed";
-export { hashPassword, verifyPassword } from "./auth";
+export * from "./connection.js";
+export * from "./seed.js";
+export { hashPassword, verifyPassword } from "./auth.js";
 
 let initPromise: Promise<void> | undefined;
 

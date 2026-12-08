@@ -1,6 +1,6 @@
-import { INITIAL_PRODUCTS, STORE_INFO } from "../../src/data/catalog";
-import { hashPassword } from "./auth";
-import { COLLECTIONS, getCollection, getDb } from "./connection";
+import { INITIAL_PRODUCTS, STORE_INFO } from "../../src/data/catalog.js";
+import { hashPassword } from "./auth.js";
+import { COLLECTIONS, getCollection, getDb } from "./connection.js";
 
 export const PRIMARY_STORE_ID = "BIZ-001";
 export const SUPER_ADMIN_EMAIL = "iceprinceempire@gmail.com";

@@ -1,6 +1,6 @@
 import "dotenv/config";
-import { createApp } from "../server";
-import { initDatabase } from "../server/db/index";
+import { createApp } from "../server.js";
+import { initDatabase } from "../server/db/index.js";
 
 let appPromise: ReturnType<typeof createApp> | null = null;
 function getApp() {
