@@ -31,6 +31,7 @@ import {
   type StoreRecord,
 } from "../lib/api";
 import { compressImageFile } from "../lib/image";
+import { AdminAssistantWidget } from "./AdminAssistantWidget";
 import {
   EMPTY_PAYMENT_FORM,
   PaymentDetailsFields,
@@ -1753,6 +1754,7 @@ export function SuperAdminView({
           </div>
         </div>
       )}
+      <AdminAssistantWidget />
     </section>
   );
 }

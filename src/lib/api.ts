@@ -182,6 +182,58 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+export type AssistantMode = "storefront" | "admin";
+
+export interface AssistantTurn {
+  role: "user" | "model";
+  text: string;
+}
+
+export interface AssistantCatalogItem {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  priceFrw: number;
+  stock: number;
+  description: string;
+  specs?: Record<string, string>;
+}
+
+export interface AskAssistantInput {
+  mode: AssistantMode;
+  message: string;
+  history?: AssistantTurn[];
+  catalog?: AssistantCatalogItem[];
+}
+
+export interface AssistantReply {
+  reply: string;
+  source?: string;
+  mode?: AssistantMode;
+}
+
+export async function askAssistant(input: AskAssistantInput): Promise<AssistantReply> {
+  const data = await request<{ reply?: string; source?: string; mode?: AssistantMode }>(
+    "/api/assistant",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        assistantMode: input.mode,
+        message: input.message,
+        history: input.history,
+        catalog: input.catalog,
+      }),
+    },
+  );
+
+  if (!data.reply) {
+    throw new Error("The assistant did not return a reply.");
+  }
+
+  return { reply: data.reply, source: data.source, mode: data.mode };
+}
+
 export async function fetchBootstrap(): Promise<BootstrapPayload> {
   return request<BootstrapPayload>("/api/bootstrap");
 }

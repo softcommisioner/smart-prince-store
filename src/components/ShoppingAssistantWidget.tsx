@@ -1,6 +1,7 @@
 ﻿import { MessageSquare, Send, X, Loader2 } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { STORE_INFO } from "../data/catalog";
+import { askAssistant } from "../lib/api";
 import { Product } from "../types/store";
 
 interface ChatMessage {
@@ -14,9 +15,9 @@ interface ShoppingAssistantWidgetProps {
 }
 
 const STARTER_PROMPTS = [
-  "Which Nikon or Sony camera do you recommend?",
-  "What security cameras are in stock and how much in FRW?",
-  "How does Kigali same-day delivery work?",
+  "Compare Sony vs Nikon cameras and FRW prices",
+  "How do I pay by Bank transfer or Mobile Money?",
+  "How does Kigali same-day delivery and rentals work?",
 ];
 
 export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetProps) {
@@ -28,7 +29,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
     {
       id: "welcome",
       role: "model",
-      text: `Hello! I am the ${STORE_INFO.name} Shopping Assistant (English only). Ask me about phones, laptops, Sony & Nikon cameras, camera parts, security cameras, FRW prices, or local delivery in Kigali and across Rwanda.`,
+      text: `Hello! I am the ${STORE_INFO.name} Shopping Assistant (English only). Ask me about phones, laptops, Sony & Nikon cameras, camera parts, security cameras, rentals, FRW prices, Bank/Mobile Money payment steps, or local delivery in Kigali and across Rwanda.`,
     },
   ]);
 
@@ -73,28 +74,19 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
         specs: p.specs,
       }));
 
-      const res = await fetch("/api/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: trimmed,
-          history: historyPayload,
-          catalog: catalogPayload,
-        }),
+      const data = await askAssistant({
+        mode: "storefront",
+        message: trimmed,
+        history: historyPayload,
+        catalog: catalogPayload,
       });
-
-      const data = (await res.json()) as { reply?: string; error?: string };
-
-      if (!res.ok || !data.reply) {
-        throw new Error(data.error || "Unable to reach the shopping assistant.");
-      }
 
       setMessages((prev) => [
         ...prev,
         {
           id: `m-${Date.now()}`,
           role: "model",
-          text: data.reply!,
+          text: data.reply,
         },
       ]);
     } catch (err: unknown) {
@@ -115,23 +107,23 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
       {isOpen ? (
         <div
           role="dialog"
-          aria-label="PRINCE ONLINE STORE English Shopping Assistant"
+          aria-label="PRINCE ONLINE STORE Customer Shopping Assistant"
           className="w-[calc(100vw-2.5rem)] sm:w-96 h-[500px] max-h-[80vh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-sm font-bold leading-tight">
-                Shopping Assistant
+                Storefront Assistant
               </h2>
               <p className="text-[11px] text-slate-300">
-                English Only · FRW Prices &amp; Rwanda Delivery
+                Customer Support · English Only · FRW &amp; Rwanda Delivery
               </p>
             </div>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              aria-label="Close shopping assistant"
+              aria-label="Close storefront assistant"
               className="p-1.5 text-slate-300 hover:text-white rounded-lg cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -221,7 +213,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
           className="inline-flex items-center gap-2.5 px-4 py-3 bg-slate-900 hover:bg-[#FF5500] text-white text-sm font-semibold rounded-xl shadow-lg transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5500]"
         >
           <MessageSquare className="w-4 h-4 text-[#FF5500] group-hover:text-white" />
-          <span className="whitespace-nowrap">Ask AI Assistant</span>
+          <span className="whitespace-nowrap">Shopping Assistant</span>
         </button>
       )}
     </div>

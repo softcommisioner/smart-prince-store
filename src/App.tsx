@@ -476,7 +476,7 @@ export default function App() {
         onPlaceOrder={handlePlaceOrder}
       />
 
-      <ShoppingAssistantWidget products={products} />
+      {activeView !== "admin" && <ShoppingAssistantWidget products={products} />}
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
     </div>
