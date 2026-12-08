@@ -125,7 +125,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
                 Shopping Assistant
               </h2>
               <p className="text-[11px] text-slate-300">
-                English Only Â· FRW Prices &amp; Rwanda Delivery
+                English Only · FRW Prices &amp; Rwanda Delivery
               </p>
             </div>
             <button

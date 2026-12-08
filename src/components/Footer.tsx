@@ -69,7 +69,7 @@ export function Footer({ onOpenAdmin, onSelectCategory, showAdminLink = false }:
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <p>Â© {new Date().getFullYear()} {STORE_INFO.name}. Kigali, Rwanda.</p>
-          <p>All inventory stocked locally in Rwanda Â· FRW Currency</p>
+          <p>All inventory stocked locally in Rwanda · FRW Currency</p>
         </div>
       </div>
     </footer>

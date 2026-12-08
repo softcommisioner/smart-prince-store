@@ -1,5 +1,5 @@
 ﻿import { ArrowRight, ChevronLeft, ChevronRight, MessageCircle, Pause, Play } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { STORE_INFO } from "../data/catalog";
 
 interface HeroSlide {
@@ -72,6 +72,7 @@ interface HeroSectionProps {
 export function HeroSection({ onSelectCategory }: HeroSectionProps) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
 
   const goNext = useCallback(() => {
     setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
@@ -80,6 +81,21 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
   const goPrev = useCallback(() => {
     setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
   }, []);
+
+  const handleTouchStart = (event: React.TouchEvent) => {
+    touchStartX.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent) => {
+    const start = touchStartX.current;
+    touchStartX.current = null;
+    if (start === null) return;
+    const end = event.changedTouches[0]?.clientX ?? start;
+    const delta = end - start;
+    if (Math.abs(delta) < 40) return;
+    if (delta < 0) goNext();
+    else goPrev();
+  };
 
   useEffect(() => {
     if (isPaused) return;
@@ -97,6 +113,8 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
         onMouseLeave={() => setIsPaused(false)}
         onFocus={() => setIsPaused(true)}
         onBlur={() => setIsPaused(false)}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         aria-roledescription="carousel"
         aria-label="PRINCE ONLINE STORE featured products"
       >
@@ -127,7 +145,7 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                 className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/10 to-slate-950/25"
               />
 
-              <div className="relative z-10 h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center">
+              <div className="relative z-10 h-full max-w-7xl mx-auto px-5 sm:px-10 lg:px-8 flex items-center">
                 <div
                   className={`max-w-xl py-20 sm:py-24 lg:py-28 transition-all duration-700 ${
                     isActive ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
@@ -139,22 +157,22 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                   </p>
 
                   <h1
-                    className="font-display text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.08] mb-4"
+                    className="font-display text-2xl sm:text-4xl md:text-5xl font-bold tracking-tight text-white leading-[1.08] mb-3 sm:mb-4"
                     style={{ textWrap: "balance" }}
                   >
                     {slide.title}
                   </h1>
 
-                  <p className="text-sm sm:text-base lg:text-lg text-slate-200/90 leading-relaxed max-w-lg mb-7">
+                  <p className="text-xs sm:text-sm md:text-base text-slate-200/90 leading-relaxed max-w-lg mb-5 sm:mb-7 line-clamp-2 sm:line-clamp-none">
                     {slide.description}
                   </p>
 
-                  <div className="flex flex-wrap items-center gap-3.5">
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5">
                     <button
                       type="button"
                       tabIndex={isActive ? 0 : -1}
                       onClick={() => onSelectCategory(slide.category)}
-                      className="inline-flex items-center gap-2 px-6 py-3 bg-[#FF5500] hover:bg-[#E64D00] text-white text-sm font-semibold rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-[#FF5500]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 sm:px-6 sm:py-3 bg-[#FF5500] hover:bg-[#E64D00] text-white text-sm font-semibold rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-[#FF5500]/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
                       <span>Shop Now</span>
                       <ArrowRight className="w-4 h-4" />
@@ -165,17 +183,18 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
                       target="_blank"
                       rel="noopener noreferrer"
                       tabIndex={isActive ? 0 : -1}
-                      className="inline-flex items-center gap-2 px-4 py-3 bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-medium rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 backdrop-blur-sm"
+                      className="inline-flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-medium rounded-xl transition-colors duration-150 whitespace-nowrap shrink-0 backdrop-blur-sm"
                     >
                       <MessageCircle className="w-4 h-4 text-[#FF7A45]" />
-                      <span className="tabular-nums font-mono text-xs sm:text-sm">
+                      <span className="sm:hidden">WhatsApp</span>
+                      <span className="hidden sm:inline tabular-nums font-mono text-xs sm:text-sm">
                         {STORE_INFO.phone}
                       </span>
                     </a>
                   </div>
 
-                  <p className="mt-7 text-xs text-slate-300/80">
-                    {STORE_INFO.name} - {STORE_INFO.address}
+                  <p className="hidden sm:block mt-7 text-xs text-slate-300/80">
+                    {STORE_INFO.name} · {STORE_INFO.address}
                   </p>
                 </div>
               </div>
@@ -187,7 +206,7 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
           type="button"
           onClick={goPrev}
           aria-label="Previous slide"
-          className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/35 hover:bg-[#FF5500] text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+          className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 hidden md:flex w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/35 hover:bg-[#FF5500] text-white border border-white/20 backdrop-blur-md items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -196,7 +215,7 @@ export function HeroSection({ onSelectCategory }: HeroSectionProps) {
           type="button"
           onClick={goNext}
           aria-label="Next slide"
-          className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/35 hover:bg-[#FF5500] text-white border border-white/20 backdrop-blur-md flex items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+          className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 hidden md:flex w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/35 hover:bg-[#FF5500] text-white border border-white/20 backdrop-blur-md items-center justify-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
         >
           <ChevronRight className="w-5 h-5" />
         </button>

@@ -254,7 +254,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 8,
     visualPreset: "solar-ptz",
     description:
-      "Wire-free 2K Pan-Tilt-Zoom security camera powered by a 6W monocrystalline solar panel and MTN/Airtel 4G SIM cardâ€”ideal for farms, sites, and gates without Wi-Fi.",
+      "Wire-free 2K Pan-Tilt-Zoom security camera powered by a 6W monocrystalline solar panel and MTN/Airtel 4G SIM card—ideal for farms, sites, and gates without Wi-Fi.",
     specs: {
       Connectivity: "4G LTE SIM (MTN & Airtel Rwanda)",
       Resolution: "2K QHD 2560 x 1440",

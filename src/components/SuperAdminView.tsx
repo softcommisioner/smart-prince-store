@@ -642,7 +642,7 @@ export function SuperAdminView({
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Signed in as <span className="font-medium text-slate-800">{adminEmail}</span>
-            {store ? ` Â· ${store.name} (${store.id})` : ""}
+            {store ? ` · ${store.name} (${store.id})` : ""}
           </p>
         </div>
 
@@ -1037,7 +1037,7 @@ export function SuperAdminView({
                               {product.name}
                             </p>
                             <p className="text-xs text-slate-500">
-                              {product.brand} Â· <span className="font-mono">{product.sku}</span>
+                              {product.brand} · <span className="font-mono">{product.sku}</span>
                             </p>
                           </div>
                         </div>
@@ -1107,19 +1107,19 @@ export function SuperAdminView({
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-mono font-bold text-slate-900">#{order.id}</span>
-                      <span aria-hidden="true">Â·</span>
+                      <span aria-hidden="true">·</span>
                       <span>{new Date(order.createdAt).toLocaleString()}</span>
-                      <span aria-hidden="true">Â·</span>
+                      <span aria-hidden="true">·</span>
                       <span>{order.paymentMethod}</span>
                     </div>
                     <p className="font-display text-base font-semibold text-slate-900">
-                      {order.customerName} Â·{" "}
+                      {order.customerName} ·{" "}
                       <span className="font-mono text-sm font-normal text-slate-600 tabular-nums">
                         {order.phone}
                       </span>
                     </p>
                     <p className="text-xs text-slate-600">
-                      Delivery: {order.district} â€” {order.address}
+                      Delivery: {order.district} — {order.address}
                     </p>
                     <ul className="pt-1 text-xs text-slate-700 space-y-0.5">
                       {order.items.map((item, idx) => (
