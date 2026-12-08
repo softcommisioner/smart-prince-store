@@ -8,12 +8,26 @@
   Pencil,
   RotateCcw,
   Save,
+  ShieldCheck,
+  Store,
   Trash2,
+  UserPlus,
+  Users,
   X,
 } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { formatFrw } from "../data/catalog";
-import { loginAdmin, type CategoryRecord, type StoreRecord } from "../lib/api";
+import {
+  createAdminUser,
+  deleteAdminUser,
+  fetchAdminUsers,
+  loginAdmin,
+  updateAdminUser,
+  type AdminSellerType,
+  type AdminUserRecord,
+  type CategoryRecord,
+  type StoreRecord,
+} from "../lib/api";
 import { compressImageFile } from "../lib/image";
 import {
   Order,
@@ -72,6 +86,22 @@ const VISUAL_PRESET_OPTIONS: { value: ProductVisualPreset; label: string }[] = [
 
 const DEFAULT_SPECS_INPUT = "Condition: Brand New Sealed\nWarranty: 12 Months Kigali";
 
+const DEFAULT_BUSINESS_TYPE = "Cameras & Electronics";
+
+function accountTypeLabel(user: AdminUserRecord): string {
+  if (user.accountType === "super_admin") return "Super Admin";
+  if (user.accountType === "seller") {
+    return user.sellerType === "shop" ? "Seller - Shop" : "Seller - Personal";
+  }
+  return "Buyer & Rent";
+}
+
+function accountTypeBadgeClass(user: AdminUserRecord): string {
+  if (user.accountType === "super_admin") return "bg-slate-900 text-white";
+  if (user.accountType === "seller") return "bg-orange-50 text-[#C2410C] border border-orange-200";
+  return "bg-slate-100 text-slate-700 border border-slate-200";
+}
+
 export function SuperAdminView({
   products,
   orders,
@@ -102,9 +132,9 @@ export function SuperAdminView({
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [adminEmail, setAdminEmail] = useState("iceprinceempire@gmail.com");
 
-  const [activeTab, setActiveTab] = useState<"inventory" | "orders" | "rentals" | "categories">(
-    "inventory",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "inventory" | "orders" | "rentals" | "categories" | "users"
+  >("inventory");
 
   // Add / edit product form state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -135,6 +165,45 @@ export function SuperAdminView({
   const [isCategorySaving, setIsCategorySaving] = useState(false);
 
   const [orderError, setOrderError] = useState<string | null>(null);
+
+  // Users management state
+  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState<string | null>(null);
+  const [userNotice, setUserNotice] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<AdminUserRecord | null>(null);
+  const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [userPhone, setUserPhone] = useState("");
+  const [userPassword, setUserPassword] = useState("");
+  const [userAccountType, setUserAccountType] = useState<"buyer" | "seller">("buyer");
+  const [userSellerType, setUserSellerType] = useState<AdminSellerType>("personal");
+  const [userShopName, setUserShopName] = useState("");
+  const [userBusinessType, setUserBusinessType] = useState(DEFAULT_BUSINESS_TYPE);
+  const [userLocation, setUserLocation] = useState("");
+  const [isUserSaving, setIsUserSaving] = useState(false);
+
+  useEffect(() => {
+    if (activeTab !== "users" || !isAuthenticated) return;
+    let cancelled = false;
+    setUsersLoading(true);
+    setUsersError(null);
+    fetchAdminUsers()
+      .then((records) => {
+        if (!cancelled) setAdminUsers(records);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setUsersError(err instanceof Error ? err.message : "Could not load user accounts.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setUsersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, isAuthenticated]);
 
   const resetProductForm = () => {
     setEditingProduct(null);
@@ -374,6 +443,115 @@ export function SuperAdminView({
     }
   };
 
+  const resetUserForm = () => {
+    setEditingUser(null);
+    setUserName("");
+    setUserEmail("");
+    setUserPhone("");
+    setUserPassword("");
+    setUserAccountType("buyer");
+    setUserSellerType("personal");
+    setUserShopName("");
+    setUserBusinessType(DEFAULT_BUSINESS_TYPE);
+    setUserLocation("");
+  };
+
+  const handleEditUser = (record: AdminUserRecord) => {
+    setEditingUser(record);
+    setUserName(record.name);
+    setUserEmail(record.email);
+    setUserPhone(record.phone ?? "");
+    setUserPassword("");
+    setUserAccountType(record.accountType === "seller" ? "seller" : "buyer");
+    setUserSellerType(record.sellerType === "shop" ? "shop" : "personal");
+    setUserShopName(record.shopName ?? "");
+    setUserBusinessType(record.businessType || DEFAULT_BUSINESS_TYPE);
+    setUserLocation(record.location ?? "");
+    setUsersError(null);
+    setUserNotice(null);
+    window.setTimeout(() => {
+      document
+        .getElementById("admin-user-form")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 40);
+  };
+
+  const handleSaveUser = async (e: FormEvent) => {
+    e.preventDefault();
+    setUsersError(null);
+    setUserNotice(null);
+    setIsUserSaving(true);
+    try {
+      const base = {
+        name: userName.trim(),
+        email: userEmail.trim(),
+        phone: userPhone.trim(),
+        accountType: userAccountType,
+        sellerType: userAccountType === "seller" ? userSellerType : undefined,
+        shopName: userAccountType === "seller" ? userShopName.trim() : undefined,
+        businessType: userAccountType === "seller" ? userBusinessType.trim() : undefined,
+        location: userAccountType === "seller" ? userLocation.trim() : undefined,
+      };
+
+      if (editingUser) {
+        const updated = await updateAdminUser(editingUser.id, {
+          ...base,
+          password: userPassword.trim() || undefined,
+        });
+        setAdminUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+        setUserNotice(`Updated ${updated.email} (${accountTypeLabel(updated)}).`);
+      } else {
+        const created = await createAdminUser({ ...base, password: userPassword });
+        setAdminUsers((prev) => [created, ...prev]);
+        setUserNotice(`Created ${created.email} (${accountTypeLabel(created)}).`);
+      }
+      resetUserForm();
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : "Could not save the user account.");
+    } finally {
+      setIsUserSaving(false);
+    }
+  };
+
+  const handleDeleteUser = async (record: AdminUserRecord) => {
+    setUsersError(null);
+    setUserNotice(null);
+    try {
+      await deleteAdminUser(record.id);
+      setAdminUsers((prev) => prev.filter((u) => u.id !== record.id));
+      if (editingUser?.id === record.id) resetUserForm();
+      setUserNotice(`Deleted ${record.email}.`);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : "Could not delete the user account.");
+    }
+  };
+
+  const handleUserSellerStatus = async (record: AdminUserRecord, status: string) => {
+    setUsersError(null);
+    setUserNotice(null);
+    try {
+      const updated = await updateAdminUser(record.id, {
+        sellerStatus: status as NonNullable<AdminUserRecord["sellerStatus"]>,
+      });
+      setAdminUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUserNotice(`Set ${updated.email} seller status to ${status}.`);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : "Could not update the seller status.");
+    }
+  };
+
+  const reloadAdminUsers = () => {
+    if (!isAuthenticated) return;
+    setUsersLoading(true);
+    setUsersError(null);
+    fetchAdminUsers()
+      .then((records) => setAdminUsers(records))
+      .catch((err) =>
+        setUsersError(err instanceof Error ? err.message : "Could not load user accounts."),
+      )
+      .finally(() => setUsersLoading(false));
+  };
+
   if (!isAuthenticated) {
     return (
       <section className="max-w-md mx-auto px-4 py-16 sm:py-24">
@@ -550,6 +728,17 @@ export function SuperAdminView({
           }`}
         >
           Categories ({categories.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("users")}
+          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === "users"
+              ? "bg-slate-900 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Users Management ({adminUsers.length})
         </button>
       </div>
 
@@ -975,6 +1164,356 @@ export function SuperAdminView({
               ))}
             </div>
           )}
+        </div>
+      ) : activeTab === "users" ? (
+        /* Users Management */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Create / Edit Account Form */}
+          <div
+            id="admin-user-form"
+            className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-6"
+          >
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-[#FF5500]" />
+                <h2 className="font-display text-lg font-bold text-slate-900">
+                  {editingUser ? "Edit Account" : "Create Account"}
+                </h2>
+              </div>
+              {editingUser && (
+                <button
+                  type="button"
+                  onClick={resetUserForm}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Cancel editing account"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {userNotice && (
+              <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 font-medium">
+                {userNotice}
+              </div>
+            )}
+            {usersError && (
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+                {usersError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveUser} className="space-y-3.5">
+              <div>
+                <label htmlFor="user-name" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Full Name
+                </label>
+                <input
+                  id="user-name"
+                  type="text"
+                  required
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="e.g. Kevin Ntagere"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="user-email" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Email
+                </label>
+                <input
+                  id="user-email"
+                  type="email"
+                  required
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="user-phone" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Phone Number
+                </label>
+                <input
+                  id="user-phone"
+                  type="tel"
+                  required
+                  value={userPhone}
+                  onChange={(e) => setUserPhone(e.target.value)}
+                  placeholder="+2507XXXXXXXX"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="user-password" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Password
+                </label>
+                <input
+                  id="user-password"
+                  type="password"
+                  required={!editingUser}
+                  minLength={4}
+                  value={userPassword}
+                  onChange={(e) => setUserPassword(e.target.value)}
+                  placeholder={editingUser ? "Leave blank to keep current password" : "Minimum 4 characters"}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:border-[#FF5500]"
+                />
+              </div>
+
+              <div>
+                <span className="block text-xs font-semibold text-slate-700 mb-1">Account Type</span>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setUserAccountType("buyer")}
+                    className={`w-full text-left p-2.5 rounded-lg border cursor-pointer transition ${
+                      userAccountType === "buyer"
+                        ? "border-[#FF5500] bg-orange-50 ring-1 ring-[#FF5500]/30"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="block text-sm font-semibold text-slate-900">Buy &amp; Rent Gear</span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">
+                      Buyer account — shop products and request rentals.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUserAccountType("seller")}
+                    className={`w-full text-left p-2.5 rounded-lg border cursor-pointer transition ${
+                      userAccountType === "seller"
+                        ? "border-[#FF5500] bg-orange-50 ring-1 ring-[#FF5500]/30"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="block text-sm font-semibold text-slate-900">Seller Account</span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">
+                      Seller account — list products for buyers in Rwanda.
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {userAccountType === "seller" && (
+                <>
+                  <div>
+                    <span className="block text-xs font-semibold text-slate-700 mb-1">Seller Type</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setUserSellerType("personal")}
+                        className={`px-2 py-2 text-xs font-semibold rounded-lg border cursor-pointer transition ${
+                          userSellerType === "personal"
+                            ? "border-[#FF5500] bg-orange-50 text-[#C2410C]"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Personal Seller
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUserSellerType("shop")}
+                        className={`px-2 py-2 text-xs font-semibold rounded-lg border cursor-pointer transition ${
+                          userSellerType === "shop"
+                            ? "border-[#FF5500] bg-orange-50 text-[#C2410C]"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Shop / Business
+                      </button>
+                    </div>
+                  </div>
+
+                  {userSellerType === "shop" && (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="user-shop-name"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Store / Shop Name
+                        </label>
+                        <input
+                          id="user-shop-name"
+                          type="text"
+                          required
+                          value={userShopName}
+                          onChange={(e) => setUserShopName(e.target.value)}
+                          placeholder="e.g. Kigali Camera House"
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="user-business-type"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Business Type
+                        </label>
+                        <input
+                          id="user-business-type"
+                          type="text"
+                          value={userBusinessType}
+                          onChange={(e) => setUserBusinessType(e.target.value)}
+                          placeholder="e.g. Cameras & Electronics"
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="user-location"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
+                        >
+                          Location / Details
+                        </label>
+                        <textarea
+                          id="user-location"
+                          rows={2}
+                          required
+                          value={userLocation}
+                          onChange={(e) => setUserLocation(e.target.value)}
+                          placeholder="e.g. KN 4 Ave, Kigali City Center"
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                        />
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              <button
+                type="submit"
+                disabled={isUserSaving}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 bg-[#FF5500] hover:bg-[#E04800] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                <Save className="w-4 h-4" />
+                <span>
+                  {isUserSaving
+                    ? "Saving to MongoDB..."
+                    : editingUser
+                      ? "Save Account Changes"
+                      : "Create Account"}
+                </span>
+              </button>
+              <p className="text-[11px] text-slate-500 flex items-start gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#FF5500] shrink-0 mt-0.5" />
+                <span>
+                  Shop seller accounts automatically create and link a store record in MongoDB.
+                </span>
+              </p>
+            </form>
+          </div>
+
+          {/* Users List */}
+          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#FF5500]" />
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Registered Accounts
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={reloadAdminUsers}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {usersLoading ? (
+              <div className="p-10 text-center text-sm text-slate-500">Loading accounts...</div>
+            ) : adminUsers.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-500">
+                No user accounts found yet. Create the first one on the left.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
+                      <th className="py-3 px-4">Name</th>
+                      <th className="py-3 px-4">Email</th>
+                      <th className="py-3 px-4">Phone</th>
+                      <th className="py-3 px-4">Account Type</th>
+                      <th className="py-3 px-4">Store Name</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-sm">
+                    {adminUsers.map((record) => (
+                      <tr key={record.id} className="hover:bg-slate-50/80 align-top">
+                        <td className="py-3 px-4">
+                          <p className="font-medium text-slate-900">{record.name}</p>
+                          <p className="text-xs text-slate-500 font-mono">{record.id}</p>
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 break-all">{record.email}</td>
+                        <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                          {record.phone || "—"}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${accountTypeBadgeClass(
+                              record,
+                            )}`}
+                          >
+                            {record.accountType === "seller" && <Store className="w-3 h-3" />}
+                            {accountTypeLabel(record)}
+                          </span>
+                          {record.accountType === "seller" && (
+                            <select
+                              aria-label={`Seller status for ${record.name}`}
+                              value={record.sellerStatus ?? "pending"}
+                              onChange={(e) => void handleUserSellerStatus(record, e.target.value)}
+                              className="mt-1.5 block w-full max-w-[140px] px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-[#FF5500] cursor-pointer"
+                            >
+                              <option value="pending">Pending</option>
+                              <option value="approved">Approved</option>
+                              <option value="suspended">Suspended</option>
+                            </select>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700">{record.storeName || "—"}</td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEditUser(record)}
+                              aria-label={`Edit ${record.name}`}
+                              className="p-1.5 text-slate-400 hover:text-[#FF5500] rounded transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteUser(record)}
+                              disabled={record.accountType === "super_admin"}
+                              title={
+                                record.accountType === "super_admin"
+                                  ? "Super Admin accounts cannot be deleted here"
+                                  : `Delete ${record.name}`
+                              }
+                              aria-label={`Delete ${record.name}`}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-400"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         /* Categories Manager */

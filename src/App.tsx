@@ -373,23 +373,25 @@ export default function App() {
         </div>
       )}
 
-      <Header
-        cartCount={cartCount}
-        activeView={activeView}
-        selectedCategory={selectedCategory}
-        categories={categoryNames}
-        currentUser={currentUser}
-        canAccessAdmin={canAccessAdmin}
-        onOpenCart={() => setCartOpen(true)}
-        onNavigateStore={handleNavigateStore}
-        onToggleAdmin={() => {
-          if (!canAccessAdmin) { setAuthOpen(true); return; }
-          setActiveView((prev) => (prev === "admin" ? "storefront" : "admin"));
-        }}
-        onOpenAuth={() => setAuthOpen(true)}
-        onOpenAccount={() => { if (currentUser) setActiveView("account"); else setAuthOpen(true); }}
-        onLogout={() => void handleLogout()}
-      />
+      {activeView !== "admin" && (
+        <Header
+          cartCount={cartCount}
+          activeView={activeView}
+          selectedCategory={selectedCategory}
+          categories={categoryNames}
+          currentUser={currentUser}
+          canAccessAdmin={canAccessAdmin}
+          onOpenCart={() => setCartOpen(true)}
+          onNavigateStore={handleNavigateStore}
+          onToggleAdmin={() => {
+            if (!canAccessAdmin) { setAuthOpen(true); return; }
+            setActiveView((prev) => (prev === "admin" ? "storefront" : "admin"));
+          }}
+          onOpenAuth={() => setAuthOpen(true)}
+          onOpenAccount={() => { if (currentUser) setActiveView("account"); else setAuthOpen(true); }}
+          onLogout={() => void handleLogout()}
+        />
+      )}
 
       <main className="flex-1">
         {activeView === "admin" ? (
@@ -444,15 +446,17 @@ export default function App() {
         )}
       </main>
 
-      <Footer
-        onOpenAdmin={() => {
-          if (!canAccessAdmin) { setAuthOpen(true); return; }
-          setActiveView("admin");
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-        onSelectCategory={(cat) => handleNavigateStore(cat, "catalog-section")}
-        showAdminLink={canAccessAdmin}
-      />
+      {activeView !== "admin" && (
+        <Footer
+          onOpenAdmin={() => {
+            if (!canAccessAdmin) { setAuthOpen(true); return; }
+            setActiveView("admin");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          onSelectCategory={(cat) => handleNavigateStore(cat, "catalog-section")}
+          showAdminLink={canAccessAdmin}
+        />
+      )}
 
       <ProductDetailModal
         product={activeProduct}

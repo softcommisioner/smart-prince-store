@@ -7,6 +7,7 @@ import type {
   RentalRequest,
   RentalStatus,
   AuthUser,
+  SellerStatus,
   UserRole,
 } from "../types/store";
 
@@ -34,6 +35,52 @@ export interface ActivityLogRecord {
   entityType: string;
   entityId?: string | null;
   createdAt?: string;
+}
+
+export type UserAccountType = "buyer" | "seller" | "super_admin";
+export type AdminSellerType = "personal" | "shop";
+
+export interface AdminUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: UserRole;
+  accountType: UserAccountType;
+  sellerType?: AdminSellerType | null;
+  shopName?: string;
+  businessType?: string;
+  location?: string;
+  sellerStatus?: SellerStatus | null;
+  storeId?: string | null;
+  storeName?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface CreateAdminUserInput {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  accountType: "buyer" | "seller";
+  sellerType?: AdminSellerType;
+  shopName?: string;
+  businessType?: string;
+  location?: string;
+}
+
+export interface UpdateAdminUserInput {
+  name?: string;
+  email?: string;
+  phone?: string;
+  password?: string;
+  accountType?: "buyer" | "seller";
+  sellerType?: AdminSellerType;
+  shopName?: string;
+  businessType?: string;
+  location?: string;
+  sellerStatus?: SellerStatus;
 }
 
 export interface BootstrapPayload {
@@ -263,11 +310,45 @@ export async function loginAdmin(
   email: string,
   password: string,
 ): Promise<AuthUser> {
-  const data = await request<{ user: AuthUser }>("/api/auth/login", {
+  const data = await request<{ user: AuthUser & { sessionToken?: string } }>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+  if (data.user.sessionToken) setAuthToken(data.user.sessionToken);
   return data.user;
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
+  const data = await request<{ users: AdminUserRecord[] }>("/api/admin/users");
+  return data.users ?? [];
+}
+
+export async function createAdminUser(input: CreateAdminUserInput): Promise<AdminUserRecord> {
+  const data = await request<{ user: AdminUserRecord }>("/api/admin/users", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.user;
+}
+
+export async function updateAdminUser(
+  id: string,
+  input: UpdateAdminUserInput,
+): Promise<AdminUserRecord> {
+  const data = await request<{ user: AdminUserRecord }>(
+    `/api/admin/users/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.user;
+}
+
+export async function deleteAdminUser(id: string): Promise<void> {
+  await request<{ ok: boolean }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 export interface RegisterInput {

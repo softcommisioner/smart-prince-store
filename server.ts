@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import {
   COLLECTIONS,
   PRIMARY_STORE_ID,
+  SUPER_ADMIN_EMAIL,
   getCollection,
   initDatabase,
   logActivity,
@@ -784,10 +785,108 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       shopName: user.shopName ?? "",
       businessType: user.businessType ?? "",
       location: user.location ?? "",
+      sellerType: user.sellerType ?? null,
       sellerStatus: user.sellerStatus ?? null,
       storeId: user.storeId ?? PRIMARY_STORE_ID,
       sessionToken: user.sessionToken ?? undefined,
     };
+  }
+
+  function requireAdmin(user: any) {
+    if (!user) throw new HttpError(401, "Admin sign-in required.");
+    const role = String(user.role || "");
+    if (!["super_admin", "admin", "superAdmin"].includes(role)) {
+      throw new HttpError(403, "Super Admin access required.");
+    }
+    return user;
+  }
+
+  function accountTypeOf(user: any): "buyer" | "seller" | "super_admin" {
+    const role = String(user.role || "");
+    if (role === "super_admin" || role === "admin" || role === "superAdmin") return "super_admin";
+    if (role === "seller") return "seller";
+    return "buyer";
+  }
+
+  function adminUserView(user: any, storesById: Map<string, any>) {
+    const accountType = accountTypeOf(user);
+    const sellerType =
+      accountType === "seller" ? (user.sellerType === "shop" ? "shop" : "personal") : null;
+    const store = user.storeId ? storesById.get(String(user.storeId)) : null;
+    return {
+      id: user.id ?? null,
+      name: user.name ?? "",
+      email: user.email ?? "",
+      phone: user.phone ?? "",
+      role: user.role ?? "customer",
+      accountType,
+      sellerType,
+      shopName: user.shopName ?? "",
+      businessType: user.businessType ?? "",
+      location: user.location ?? "",
+      sellerStatus: user.sellerStatus ?? null,
+      storeId: user.storeId ?? null,
+      storeName: store ? String(store.name ?? "") : user.shopName ?? "",
+      createdAt: user.createdAt ?? null,
+      updatedAt: user.updatedAt ?? null,
+    };
+  }
+
+  /**
+   * Create a new store record for a shop seller (or update the linked store),
+   * never touching the primary marketplace store.
+   */
+  async function createOrLinkStore(input: {
+    storeId?: string | null;
+    name: string;
+    phone: string;
+    email: string;
+    location: string;
+    ownerId?: string | null;
+  }): Promise<string> {
+    const stores = await getCollection(COLLECTIONS.stores);
+    const now = new Date();
+    if (input.storeId) {
+      if (input.storeId !== PRIMARY_STORE_ID) {
+        await stores.updateOne(
+          { id: input.storeId },
+          {
+            $set: {
+              name: input.name,
+              phone: input.phone,
+              email: input.email,
+              address: input.location,
+              updatedAt: now,
+            },
+          },
+        );
+      }
+      return input.storeId;
+    }
+
+    const id = `STR-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const digits = input.phone.replace(/\D/g, "");
+    await stores.insertOne({
+      id,
+      code: id,
+      name: input.name,
+      phone: input.phone,
+      whatsappUrl: digits ? `https://wa.me/${digits}` : "",
+      email: input.email,
+      address: input.location,
+      currency: "FRW",
+      country: "Rwanda",
+      ownerId: input.ownerId ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  }
+
+  async function storeLookup(): Promise<Map<string, any>> {
+    const stores = await getCollection(COLLECTIONS.stores);
+    const docs = await stores.find({}).toArray();
+    return new Map(docs.map((doc) => [String(doc.id), doc]));
   }
 
   app.post(
@@ -982,6 +1081,237 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       await products.insertOne(doc);
       void logActivity("product.seller_create", "product", id, { sellerId: user.id, name: doc.name });
       res.status(201).json({ product: stripMongo(doc) });
+    }),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Admin: Users Management (Super Admin only)
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/admin/users",
+    asyncHandler(async (req, res) => {
+      requireAdmin(await getAuthUser(req));
+      const users = await getCollection(COLLECTIONS.users);
+      const docs = await users.find({}).sort({ createdAt: -1 }).toArray();
+      const storesById = await storeLookup();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ users: docs.map((doc) => adminUserView(doc, storesById)) });
+    }),
+  );
+
+  app.post(
+    "/api/admin/users",
+    asyncHandler(async (req, res) => {
+      requireAdmin(await getAuthUser(req));
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const name = asString(body.name).trim();
+      const email = asString(body.email).toLowerCase().trim();
+      const phone = asString(body.phone).trim();
+      const password = asString(body.password);
+      const accountType = asString(body.accountType, "buyer");
+      const sellerType = asString(body.sellerType, "personal") === "shop" ? "shop" : "personal";
+      const shopName = asString(body.shopName).trim();
+      const businessType = asString(body.businessType).trim();
+      const location = asString(body.location).trim();
+
+      if (!["buyer", "seller"].includes(accountType)) {
+        throw new HttpError(400, "Invalid account type.");
+      }
+      if (name.length < 2) throw new HttpError(400, "Please enter the user's full name.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new HttpError(400, "Please enter a valid email address.");
+      }
+      if (phone.replace(/\s+/g, "").length < 9) {
+        throw new HttpError(400, "Please enter a valid phone number.");
+      }
+      if (password.length < 4) throw new HttpError(400, "Password must be at least 4 characters.");
+      if (accountType === "seller" && sellerType === "shop") {
+        if (shopName.length < 2) throw new HttpError(400, "Shop name is required for shop sellers.");
+        if (location.length < 2) throw new HttpError(400, "Shop location is required for shop sellers.");
+      }
+
+      const users = await getCollection(COLLECTIONS.users);
+      const existing = await users.findOne({ email });
+      if (existing) throw new HttpError(409, "An account with this email already exists.");
+
+      const now = new Date();
+      const userId = `usr-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const role = accountType === "seller" ? "seller" : "customer";
+      let storeId: string = PRIMARY_STORE_ID;
+      if (role === "seller" && sellerType === "shop") {
+        storeId = await createOrLinkStore({
+          name: shopName,
+          phone,
+          email,
+          location,
+          ownerId: userId,
+        });
+      }
+
+      const userDoc: any = {
+        id: userId,
+        name,
+        email,
+        phone,
+        role,
+        passwordHash: hashPassword(password),
+        storeId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      if (role === "seller") {
+        userDoc.sellerType = sellerType;
+        userDoc.shopName = shopName || name;
+        userDoc.businessType = businessType || "Electronics";
+        userDoc.location = location || "Kigali, Rwanda";
+        userDoc.sellerStatus = "approved";
+      }
+
+      await users.insertOne(userDoc);
+      void logActivity("admin.user_create", "user", userId, { role, accountType, sellerType });
+      res.status(201).json({ user: adminUserView(userDoc, await storeLookup()) });
+    }),
+  );
+
+  app.patch(
+    "/api/admin/users/:id",
+    asyncHandler(async (req, res) => {
+      const admin = requireAdmin(await getAuthUser(req));
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const users = await getCollection(COLLECTIONS.users);
+      const target = await users.findOne({ id: req.params.id });
+      if (!target) throw new HttpError(404, "User not found.");
+
+      const updates: Record<string, unknown> = {};
+      let nextName = String(target.name ?? "");
+      let nextPhone = String(target.phone ?? "");
+      let nextEmail = String(target.email ?? "");
+
+      if (body.name !== undefined) {
+        nextName = asString(body.name).trim();
+        if (nextName.length < 2) throw new HttpError(400, "Please enter the user's full name.");
+        updates.name = nextName;
+      }
+      if (body.email !== undefined) {
+        nextEmail = asString(body.email).toLowerCase().trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+          throw new HttpError(400, "Please enter a valid email address.");
+        }
+        if (nextEmail !== String(target.email || "").toLowerCase()) {
+          const dup = await users.findOne({ email: nextEmail });
+          if (dup) throw new HttpError(409, "An account with this email already exists.");
+        }
+        updates.email = nextEmail;
+      }
+      if (body.phone !== undefined) {
+        nextPhone = asString(body.phone).trim();
+        if (nextPhone.replace(/\s+/g, "").length < 9) {
+          throw new HttpError(400, "Please enter a valid phone number.");
+        }
+        updates.phone = nextPhone;
+      }
+      if (body.password !== undefined && asString(body.password).length > 0) {
+        const password = asString(body.password);
+        if (password.length < 4) throw new HttpError(400, "Password must be at least 4 characters.");
+        updates.passwordHash = hashPassword(password);
+      }
+
+      const currentAccountType = accountTypeOf(target);
+      const nextAccountType =
+        body.accountType !== undefined ? asString(body.accountType) : currentAccountType;
+      if (!["buyer", "seller", "super_admin"].includes(nextAccountType)) {
+        throw new HttpError(400, "Invalid account type.");
+      }
+      if (currentAccountType === "super_admin" && nextAccountType !== "super_admin") {
+        throw new HttpError(400, "Super Admin role cannot be changed from this dashboard.");
+      }
+      if (nextAccountType !== "super_admin") {
+        updates.role = nextAccountType === "seller" ? "seller" : "customer";
+      }
+
+      if (nextAccountType === "seller") {
+        const nextSellerType =
+          body.sellerType !== undefined
+            ? asString(body.sellerType) === "shop"
+              ? "shop"
+              : "personal"
+            : target.sellerType === "shop"
+              ? "shop"
+              : "personal";
+        const shopName =
+          body.shopName !== undefined ? asString(body.shopName).trim() : String(target.shopName ?? "");
+        const location =
+          body.location !== undefined ? asString(body.location).trim() : String(target.location ?? "");
+
+        if (nextSellerType === "shop") {
+          if (shopName.length < 2) throw new HttpError(400, "Shop name is required for shop sellers.");
+          if (location.length < 2) throw new HttpError(400, "Shop location is required for shop sellers.");
+        }
+
+        updates.sellerType = nextSellerType;
+        updates.shopName = shopName || nextName;
+        updates.location = location || "Kigali, Rwanda";
+        if (body.businessType !== undefined) {
+          updates.businessType = asString(body.businessType).trim() || "Electronics";
+        }
+        if (body.sellerStatus !== undefined) {
+          const status = asString(body.sellerStatus);
+          if (!["pending", "approved", "suspended"].includes(status)) {
+            throw new HttpError(400, "Invalid seller status.");
+          }
+          updates.sellerStatus = status;
+        }
+        if (nextSellerType === "shop") {
+          const storeId = await createOrLinkStore({
+            storeId: target.storeId ? String(target.storeId) : null,
+            name: shopName || nextName,
+            phone: nextPhone,
+            email: nextEmail,
+            location: location || "Kigali, Rwanda",
+            ownerId: String(target.id ?? ""),
+          });
+          updates.storeId = storeId;
+        }
+      }
+
+      if (Object.keys(updates).length === 0) {
+        throw new HttpError(400, "No changes were provided.");
+      }
+      updates.updatedAt = new Date();
+
+      const updated = await users.findOneAndUpdate(
+        { id: req.params.id },
+        { $set: updates },
+        { returnDocument: "after" },
+      );
+      if (!updated) throw new HttpError(404, "User not found.");
+      void logActivity("admin.user_update", "user", req.params.id, {
+        fields: Object.keys(updates).filter((key) => key !== "passwordHash"),
+        by: String(admin.id ?? admin.email ?? ""),
+      });
+      res.json({ user: adminUserView(updated, await storeLookup()) });
+    }),
+  );
+
+  app.delete(
+    "/api/admin/users/:id",
+    asyncHandler(async (req, res) => {
+      const admin = requireAdmin(await getAuthUser(req));
+      const users = await getCollection(COLLECTIONS.users);
+      const target = await users.findOne({ id: req.params.id });
+      if (!target) throw new HttpError(404, "User not found.");
+      if (String(target.id ?? "") === String(admin.id ?? "")) {
+        throw new HttpError(400, "You cannot delete your own active admin account.");
+      }
+      if (String(target.email ?? "").toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()) {
+        throw new HttpError(400, "The primary Super Admin account cannot be deleted.");
+      }
+      await users.deleteOne({ id: req.params.id });
+      void logActivity("admin.user_delete", "user", req.params.id, {
+        email: target.email,
+        by: String(admin.id ?? admin.email ?? ""),
+      });
+      res.json({ ok: true });
     }),
   );
 
