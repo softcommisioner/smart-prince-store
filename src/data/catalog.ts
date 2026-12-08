@@ -38,7 +38,11 @@ export const DEFAULT_STORE_BANK_ACCOUNTS: BankAccount[] = [
   },
 ];
 
-export const DEFAULT_STORE_MOBILE_MONEY: MobileMoneyAccount | null = null;
+export const DEFAULT_STORE_MOBILE_MONEY: MobileMoneyAccount | null = {
+  provider: "MTN MoMo",
+  number: "+250793863781",
+  accountName: "HIRWA PETER PRINCE",
+};
 
 export const DEFAULT_STORE_PAYMENT_DETAILS: PaymentDetails = {
   bankAccounts: DEFAULT_STORE_BANK_ACCOUNTS,
@@ -420,7 +424,7 @@ export const INITIAL_ORDERS: Order[] = [
     district: "Gasabo, Kigali",
     address: "Kacyiru, KG 548 St, Near Telecom House",
     deliveryZone: "kigali-courier",
-    paymentMethod: "MTN MoMo on Delivery",
+    paymentMethod: "Mobile Money",
     deliveryFeeFrw: 0,
     subtotalFrw: 385000,
     totalFrw: 385000,
@@ -442,7 +446,7 @@ export const INITIAL_ORDERS: Order[] = [
     district: "Nyarugenge, Kigali",
     address: "KN 4 Ave, CHIC Complex Pickup / Courier",
     deliveryZone: "kigali-courier",
-    paymentMethod: "Cash on Delivery",
+    paymentMethod: "Bank",
     deliveryFeeFrw: 3000,
     subtotalFrw: 293000,
     totalFrw: 296000,

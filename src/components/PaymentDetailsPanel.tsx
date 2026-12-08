@@ -29,7 +29,7 @@ function whatsappHref(phone?: string): string | null {
   return digits.startsWith("0") ? `https://wa.me/250${digits.slice(1)}` : `https://wa.me/${digits}`;
 }
 
-function CopyValue({
+export function CopyValue({
   label,
   value,
   copyValue,

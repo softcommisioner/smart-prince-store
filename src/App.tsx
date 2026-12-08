@@ -242,6 +242,9 @@ export default function App() {
     deliveryFeeFrw: number;
     subtotalFrw: number;
     totalFrw: number;
+    customerEmail?: string;
+    paymentScreenshot?: string;
+    paymentTargetPhone?: string;
   }): Promise<Order> => {
     const items = cart.map((c) => ({
       productId: c.product.id,

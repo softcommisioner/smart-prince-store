@@ -39,11 +39,7 @@ const isProd = process.env.NODE_ENV === "production";
 
 const ORDER_STATUSES = ["Confirmed", "Out for Delivery", "Delivered"] as const;
 const DELIVERY_ZONES = ["kigali-courier", "kigali-pickup", "upcountry-rwanda"] as const;
-const PAYMENT_METHODS = [
-  "Cash on Delivery",
-  "MTN MoMo on Delivery",
-  "Airtel Money on Delivery",
-] as const;
+const PAYMENT_METHODS = ["Bank", "Mobile Money"] as const;
 
 const FREE_KIGALI_DELIVERY_THRESHOLD_FRW = 300000;
 const KIGALI_COURIER_FEE_FRW = 3000;
@@ -208,6 +204,18 @@ function hasValidPaymentDetails(details: PaymentDetails | null | undefined): boo
   return bankOk || momoOk;
 }
 
+function sanitizePaymentScreenshot(value: unknown): string {
+  const raw = asString(value);
+  if (!raw) return "";
+  if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+    throw new HttpError(400, "Payment screenshot must be a PNG, JPG, or WEBP image.");
+  }
+  if (raw.length > 1_900_000) {
+    throw new HttpError(400, "Payment screenshot is too large. Please upload a smaller image.");
+  }
+  return raw;
+}
+
 function normalizeImageUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const url = value.trim();
@@ -333,7 +341,7 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
       "• Same-day courier in Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, free on orders of 300,000 FRW or more.",
       "• Next-day dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza and all districts: 7,500 FRW.",
       "• Free showroom pickup at KG 161 ST, KG 153 St, Kigali.",
-      "Payment is Cash on Delivery, MTN MoMo on Delivery, or Airtel Money on Delivery. Call or WhatsApp +250793863781 to confirm your order.",
+      "Pay by Bank transfer (BK, Bank of Africa, Equity Bank) or Mobile Money (*182*1*1*0793863781#). After paying, upload your payment screenshot at checkout and submit your order. Call or WhatsApp +250793863781 to confirm.",
     ].join("\n");
   }
 
@@ -392,7 +400,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
           stores.findOne({ id: PRIMARY_STORE_ID }),
           categories.find({}).sort({ order: 1, name: 1 }).toArray(),
           products.find({}).sort({ featured: -1, createdAt: -1 }).toArray(),
-          orders.find({}).sort({ createdAt: -1 }).toArray(),
+          orders.find({}, { projection: { paymentScreenshot: 0 } }).sort({ createdAt: -1 }).toArray(),
           rentals.find({}).sort({ createdAt: -1 }).toArray(),
         ]);
 
@@ -608,7 +616,10 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     "/api/orders",
     asyncHandler(async (_req, res) => {
       const orders = await getCollection(COLLECTIONS.orders);
-      const docs = await orders.find({}).sort({ createdAt: -1 }).toArray();
+      const docs = await orders
+        .find({}, { projection: { paymentScreenshot: 0 } })
+        .sort({ createdAt: -1 })
+        .toArray();
       res.setHeader("Cache-Control", "no-store");
       res.json({ orders: docs.map((doc) => stripMongo(doc)) });
     }),
@@ -623,13 +634,17 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       const district = asString(body.district);
       const address = asString(body.address);
       const deliveryZone = asString(body.deliveryZone, "kigali-courier");
-      const paymentMethod = asString(body.paymentMethod, "Cash on Delivery");
+      const paymentMethod = asString(body.paymentMethod, "Mobile Money");
+      const customerEmail = asString(body.customerEmail).toLowerCase();
 
       if (!customerName || customerName.length < 2) {
         throw new HttpError(400, "Please provide your full name.");
       }
       if (phone.length < 9) {
         throw new HttpError(400, "Please provide a valid Rwanda phone number.");
+      }
+      if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+        throw new HttpError(400, "Please enter a valid email address.");
       }
       if (!DELIVERY_ZONES.includes(deliveryZone as (typeof DELIVERY_ZONES)[number])) {
         throw new HttpError(400, "Invalid delivery zone.");
@@ -640,6 +655,12 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       if (deliveryZone !== "kigali-pickup" && address.length < 4) {
         throw new HttpError(400, "Please provide a delivery address or landmark.");
       }
+
+      const paymentScreenshot = sanitizePaymentScreenshot(body.paymentScreenshot);
+      if (!paymentScreenshot) {
+        throw new HttpError(400, "Please upload your payment screenshot before submitting.");
+      }
+      const paymentTargetPhone = asString(body.paymentTargetPhone).replace(/\s+/g, "");
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
       if (rawItems.length === 0) throw new HttpError(400, "Your cart is empty.");
@@ -682,12 +703,15 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         createdAt,
         customerName,
         phone,
-        customerEmail: asString(body.customerEmail).toLowerCase() || (authUser ? String(authUser.email || "") : ""),
+        customerEmail: customerEmail || (authUser ? String(authUser.email || "") : ""),
         userId: asString(body.userId) || (authUser ? String(authUser.id || "") : ""),
         district: deliveryZone === "kigali-pickup" ? "Kigali Store Pickup" : district,
         address: deliveryZone === "kigali-pickup" ? "KG 161 ST, KG 153 St, Kigali, Rwanda" : address,
         deliveryZone,
         paymentMethod,
+        paymentScreenshot,
+        paymentScreenshotUploaded: true,
+        paymentTargetPhone,
         deliveryFeeFrw,
         subtotalFrw,
         totalFrw,
@@ -705,7 +729,23 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       const orders = await getCollection(COLLECTIONS.orders);
       await orders.insertOne(doc);
       void logActivity("order.create", "order", orderId, { totalFrw, items: items.length });
-      res.status(201).json({ order: stripMongo(doc) });
+      const { paymentScreenshot: _screenshot, ...safeOrder } = stripMongo(doc) ?? {};
+      void _screenshot;
+      res.status(201).json({ order: { ...safeOrder, paymentScreenshot: null } });
+    }),
+  );
+
+  app.get(
+    "/api/orders/:id/payment-screenshot",
+    asyncHandler(async (req, res) => {
+      const orders = await getCollection(COLLECTIONS.orders);
+      const doc = await orders.findOne(
+        { id: req.params.id },
+        { projection: { id: 1, paymentScreenshot: 1 } },
+      );
+      if (!doc) throw new HttpError(404, "Order not found.");
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ id: req.params.id, screenshot: doc.paymentScreenshot ?? null });
     }),
   );
 
@@ -1102,7 +1142,13 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       const orders = await getCollection(COLLECTIONS.orders);
       const email = String(user.email || "").toLowerCase();
       const phone = String(user.phone || "");
-      const docs = await orders.find({ $or: [{ userId: user.id }, { customerEmail: email }, { phone }] }).sort({ createdAt: -1 }).toArray();
+      const docs = await orders
+        .find(
+          { $or: [{ userId: user.id }, { customerEmail: email }, { phone }] },
+          { projection: { paymentScreenshot: 0 } },
+        )
+        .sort({ createdAt: -1 })
+        .toArray();
       res.json({ orders: docs.map((doc) => stripMongo(doc)) });
     }),
   );
@@ -1581,7 +1627,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         "- Phone / WhatsApp: +250793863781",
         "- Email: iceprinceempire@gmail.com",
         "- Currency: Always quote all prices exclusively in FRW (Rwandan Francs).",
-        "- Delivery & Pickup: All items ship directly from Kigali local inventory. Same-day courier delivery in Kigali (free on orders 300,000 FRW and above, otherwise 3,000 FRW). Next-day bus/courier dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza, and all Rwanda districts (7,500 FRW). Store pickup available at KG 161 ST, KG 153 St. Payment options: Cash on Delivery (COD) or MTN MoMo / Airtel Money on delivery.",
+        "- Delivery & Pickup: All items ship directly from Kigali local inventory. Same-day courier delivery in Kigali (free on orders 300,000 FRW and above, otherwise 3,000 FRW). Next-day bus/courier dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza, and all Rwanda districts (7,500 FRW). Store pickup available at KG 161 ST, KG 153 St. Payment options: Bank transfer (BK 100165474982, Bank of Africa 01434500008, Equity Bank 4015101172755 - HIRWA PETER PRINCE) or Mobile Money USSD *182*1*1*0793863781#. Upload your payment screenshot at checkout to submit the order.",
         "- STRICT POLICY: NEVER mention shipping from China, overseas sourcing, import lead times, or international drop-shipping. All products are stocked locally in Kigali, Rwanda.",
         "Current live in-stock catalog:",
         catalogText || "No items are currently in stock.",

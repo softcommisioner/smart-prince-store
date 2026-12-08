@@ -125,6 +125,8 @@ export interface NewOrderInput {
   items: Array<{ productId: string; name: string; priceFrw: number; quantity: number }>;
   customerEmail?: string;
   userId?: string;
+  paymentScreenshot?: string;
+  paymentTargetPhone?: string;
 }
 
 export interface NewRentalInput {
@@ -277,6 +279,8 @@ export async function createOrder(input: NewOrderInput): Promise<Order> {
     items: input.items,
     customerEmail: input.customerEmail,
     userId: input.userId,
+    paymentScreenshot: input.paymentScreenshot,
+    paymentTargetPhone: input.paymentTargetPhone,
   };
   const data = await request<{ order: Order }>("/api/orders", {
     method: "POST",
@@ -294,6 +298,13 @@ export async function updateOrderStatus(id: string, status: OrderStatus): Promis
     },
   );
   return data.order;
+}
+
+export async function fetchOrderPaymentScreenshot(id: string): Promise<string | null> {
+  const data = await request<{ screenshot: string | null }>(
+    `/api/orders/${encodeURIComponent(id)}/payment-screenshot`,
+  );
+  return data.screenshot ?? null;
 }
 
 export async function deleteOrder(id: string): Promise<void> {

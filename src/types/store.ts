@@ -57,7 +57,7 @@ export interface CartItem {
 
 export type DeliveryZone = "kigali-courier" | "kigali-pickup" | "upcountry-rwanda";
 
-export type PaymentMethod = "Cash on Delivery" | "MTN MoMo on Delivery" | "Airtel Money on Delivery";
+export type PaymentMethod = "Bank" | "Mobile Money";
 
 export type OrderStatus = "Confirmed" | "Out for Delivery" | "Delivered";
 
@@ -73,10 +73,14 @@ export interface Order {
   createdAt: string;
   customerName: string;
   phone: string;
+  customerEmail?: string;
   district: string;
   address: string;
   deliveryZone: DeliveryZone;
   paymentMethod: PaymentMethod;
+  paymentScreenshot?: string | null;
+  paymentScreenshotUploaded?: boolean;
+  paymentTargetPhone?: string;
   deliveryFeeFrw: number;
   subtotalFrw: number;
   totalFrw: number;

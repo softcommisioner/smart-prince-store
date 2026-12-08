@@ -2,6 +2,7 @@
   ArrowLeft,
   FolderPlus,
   ImagePlus,
+  Image as ImageIcon,
   Lock,
   LogOut,
   PackagePlus,
@@ -21,6 +22,7 @@ import {
   createAdminUser,
   deleteAdminUser,
   fetchAdminUsers,
+  fetchOrderPaymentScreenshot,
   loginAdmin,
   updateAdminUser,
   type AdminSellerType,
@@ -173,6 +175,10 @@ export function SuperAdminView({
   const [isCategorySaving, setIsCategorySaving] = useState(false);
 
   const [orderError, setOrderError] = useState<string | null>(null);
+  const [screenshotView, setScreenshotView] = useState<{ orderId: string; dataUrl: string } | null>(
+    null,
+  );
+  const [screenshotLoadingId, setScreenshotLoadingId] = useState<string | null>(null);
 
   // Users management state
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
@@ -449,6 +455,25 @@ export function SuperAdminView({
       await onDeleteOrder(orderId);
     } catch (err) {
       setOrderError(err instanceof Error ? err.message : "Could not delete the order.");
+    }
+  };
+
+  const handleViewPaymentScreenshot = async (orderId: string) => {
+    setOrderError(null);
+    setScreenshotLoadingId(orderId);
+    try {
+      const dataUrl = await fetchOrderPaymentScreenshot(orderId);
+      if (!dataUrl) {
+        setOrderError(`No payment screenshot was found for order #${orderId}.`);
+        return;
+      }
+      setScreenshotView({ orderId, dataUrl });
+    } catch (err) {
+      setOrderError(
+        err instanceof Error ? err.message : "Could not load the payment screenshot.",
+      );
+    } finally {
+      setScreenshotLoadingId(null);
     }
   };
 
@@ -1147,6 +1172,19 @@ export function SuperAdminView({
                         </li>
                       ))}
                     </ul>
+                    {(order.paymentScreenshotUploaded || order.paymentScreenshot) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleViewPaymentScreenshot(order.id)}
+                        disabled={screenshotLoadingId === order.id}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-[#FF5500] hover:text-[#FF5500] transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        {screenshotLoadingId === order.id
+                          ? "Loading screenshot..."
+                          : "View payment screenshot"}
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex sm:flex-row flex-col sm:items-center gap-4 shrink-0">
@@ -1181,6 +1219,54 @@ export function SuperAdminView({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {screenshotView && (
+            <div
+              className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Payment screenshot for order ${screenshotView.orderId}`}
+              onClick={() => setScreenshotView(null)}
+            >
+              <div
+                className="max-h-[90vh] w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl flex flex-col"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900">
+                      Payment screenshot · #{screenshotView.orderId}
+                    </p>
+                    <p className="text-[11px] text-slate-500">Uploaded by the customer at checkout.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScreenshotView(null)}
+                    aria-label="Close screenshot preview"
+                    className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="overflow-auto bg-slate-100 p-3">
+                  <img
+                    src={screenshotView.dataUrl}
+                    alt={`Payment screenshot for order ${screenshotView.orderId}`}
+                    className="mx-auto max-h-[70vh] w-auto rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div className="border-t border-slate-200 px-5 py-3 text-right">
+                  <a
+                    href={screenshotView.dataUrl}
+                    download={`payment-${screenshotView.orderId}.jpg`}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-[#FF5500]"
+                  >
+                    Download screenshot
+                  </a>
+                </div>
+              </div>
             </div>
           )}
         </div>
