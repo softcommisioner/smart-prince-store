@@ -259,9 +259,9 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
   if (/(deliver|delivery|ship|shipping|kigali|musanze|rubavu|huye|pickup)/.test(query)) {
     return [
       "PRINCE ONLINE STORE delivers locally across Rwanda, and every item is already in our Kigali inventory.",
-      "�?� Same-day courier in Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, free on orders of 300,000 FRW or more.",
-      "�?� Next-day dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza and all districts: 7,500 FRW.",
-      "�?� Free showroom pickup at KG 161 ST, KG 153 St, Kigali.",
+      "• Same-day courier in Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, free on orders of 300,000 FRW or more.",
+      "• Next-day dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza and all districts: 7,500 FRW.",
+      "• Free showroom pickup at KG 161 ST, KG 153 St, Kigali.",
       "Payment is Cash on Delivery, MTN MoMo on Delivery, or Airtel Money on Delivery. Call or WhatsApp +250793863781 to confirm your order.",
     ].join("\n");
   }
@@ -280,7 +280,7 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
 
   const lines = picks.map(
     (item) =>
-      `�?� ${item.name} �?" ${formatFrw(item.priceFrw)} (${item.stock} in stock, ${item.category})`,
+      `• ${item.name} — ${formatFrw(item.priceFrw)} (${item.stock} in stock, ${item.category})`,
   );
 
   return [
