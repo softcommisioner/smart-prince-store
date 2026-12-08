@@ -60,22 +60,33 @@ export const COLLECTIONS = {
  * such as Vercel.
  */
 export function getClientPromise(): Promise<MongoClient> {
-  if (!cache.clientPromise) {
-    const client = new MongoClient(getMongoUri(), {
-      maxPoolSize: 10,
-      minPoolSize: 0,
-      serverSelectionTimeoutMS: 8000,
-      connectTimeoutMS: 8000,
-      socketTimeoutMS: 12000,
-      retryWrites: true,
-    });
-    cache.clientPromise = client.connect().catch((error) => {
-      // Do not cache a rejected promise - allow the next request/boot to retry.
-      cache.clientPromise = undefined;
-      logMongoError("[MongoDB] client.connect failed:", error);
-      throw error;
-    });
+  if (cache.clientPromise) return cache.clientPromise;
+
+  // Resolve the URI first. If it is missing/invalid we return a rejected
+  // promise instead of throwing synchronously so callers always get to run
+  // their catch/finally blocks (important on serverless cold starts).
+  let uri: string;
+  try {
+    uri = getMongoUri();
+  } catch (error) {
+    logMongoError("[MongoDB] configuration error:", error);
+    return Promise.reject(error);
   }
+
+  const client = new MongoClient(uri, {
+    maxPoolSize: 10,
+    minPoolSize: 0,
+    serverSelectionTimeoutMS: 8000,
+    connectTimeoutMS: 8000,
+    socketTimeoutMS: 12000,
+    retryWrites: true,
+  });
+  cache.clientPromise = client.connect().catch((error) => {
+    // Do not cache a rejected promise - allow the next request/boot to retry.
+    cache.clientPromise = undefined;
+    logMongoError("[MongoDB] client.connect failed:", error);
+    throw error;
+  });
   return cache.clientPromise;
 }
 
@@ -145,8 +156,21 @@ export async function connectToDatabase(): Promise<Db> {
   try {
     const db = await getDb();
     await db.command({ ping: 1 });
-    await ensureCollections(db);
-    await ensureIndexes();
+
+    // Collection/index setup is best-effort. Serverless and read-only MongoDB
+    // users may not be allowed to run DDL statements; that must never prevent
+    // the API from booting or serving existing data.
+    try {
+      await ensureCollections(db);
+    } catch (error) {
+      logMongoError("[MongoDB] ensureCollections failed (continuing):", error);
+    }
+    try {
+      await ensureIndexes();
+    } catch (error) {
+      logMongoError("[MongoDB] ensureIndexes failed (continuing):", error);
+    }
+
     console.log(
       `[MongoDB] Connected to Atlas database "${db.databaseName}" (collections: ${Object.values(
         COLLECTIONS,

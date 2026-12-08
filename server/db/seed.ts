@@ -1,11 +1,6 @@
 import { INITIAL_PRODUCTS, STORE_INFO } from "../../src/data/catalog";
 import { hashPassword } from "./auth";
-import {
-  COLLECTIONS,
-  ensureIndexes,
-  getDb,
-  getCollection,
-} from "./connection";
+import { COLLECTIONS, getCollection, getDb } from "./connection";
 
 export const PRIMARY_STORE_ID = "BIZ-001";
 export const SUPER_ADMIN_EMAIL = "iceprinceempire@gmail.com";
@@ -36,7 +31,6 @@ function slugify(value: string): string {
  * collection is empty.
  */
 export async function seedDatabase(): Promise<void> {
-  await ensureIndexes();
   const db = await getDb();
   const now = new Date();
 

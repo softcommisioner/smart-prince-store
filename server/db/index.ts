@@ -15,7 +15,16 @@ export function initDatabase(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       await connectToDatabase();
-      await seedDatabase();
+      try {
+        await seedDatabase();
+      } catch (error) {
+        // Seeding is best-effort. Existing data should still be served even if
+        // a write is rejected (e.g. limited serverless DB permissions).
+        console.error(
+          "[MongoDB] Seed failed (continuing with existing data):",
+          error instanceof Error ? error.message : error,
+        );
+      }
     })().catch((error) => {
       initPromise = undefined;
       throw error;

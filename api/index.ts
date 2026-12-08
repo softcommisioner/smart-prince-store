@@ -2,30 +2,29 @@ import "dotenv/config";
 import { createApp } from "../server";
 import { initDatabase } from "../server/db/index";
 
-let dbReady: Promise<void> | null = null;
-function ensureDb() {
-  if (!dbReady) {
-    dbReady = initDatabase().catch((error) => {
-      dbReady = null; // allow retry on next request
-      console.error("[MongoDB] Init failed:", errorForConsole(error));
-      throw error;
-    });
-  }
-  return dbReady;
-}
-
 let appPromise: ReturnType<typeof createApp> | null = null;
 function getApp() {
   if (!appPromise) {
-    appPromise = (async () => {
-      await ensureDb();
-      return createApp({ serveFrontend: false });
-    })().catch((error) => {
+    // Build the Express app immediately. It must never depend on MongoDB being
+    // reachable, otherwise a database hiccup turns every API route into a 500.
+    appPromise = createApp({ serveFrontend: false }).catch((error) => {
       appPromise = null; // allow retry on next request
       throw error;
     });
   }
   return appPromise;
+}
+
+let dbReady: Promise<void> | null = null;
+function warmDatabase() {
+  if (dbReady) return;
+  dbReady = initDatabase().catch((error) => {
+    dbReady = null; // allow retry on next request
+    console.error(
+      "[MongoDB] Init failed (API will still serve safe JSON errors):",
+      errorForConsole(error),
+    );
+  });
 }
 
 function sanitizeErrorMessage(message: string): string {
@@ -60,6 +59,9 @@ function errorForConsole(error: unknown) {
 }
 
 export default async function handler(req: any, res: any) {
+  // Kick off MongoDB connect/seed in the background so it can never block the
+  // HTTP response. Route handlers connect on demand via getCollection().
+  warmDatabase();
   try {
     const app = await getApp();
     return app(req, res);

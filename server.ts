@@ -308,29 +308,42 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   app.get(
     "/api/bootstrap",
     asyncHandler(async (_req, res) => {
-      const [stores, categories, products, orders, rentals] = await Promise.all([
-        getCollection(COLLECTIONS.stores),
-        getCollection(COLLECTIONS.categories),
-        getCollection(COLLECTIONS.products),
-        getCollection(COLLECTIONS.orders),
-        getCollection(COLLECTIONS.rentals),
-      ]);
-      const [store, categoryDocs, productDocs, orderDocs, rentalDocs] = await Promise.all([
-        stores.findOne({ id: PRIMARY_STORE_ID }),
-        categories.find({}).sort({ order: 1, name: 1 }).toArray(),
-        products.find({}).sort({ featured: -1, createdAt: -1 }).toArray(),
-        orders.find({}).sort({ createdAt: -1 }).toArray(),
-        rentals.find({}).sort({ createdAt: -1 }).toArray(),
-      ]);
+      try {
+        const [stores, categories, products, orders, rentals] = await Promise.all([
+          getCollection(COLLECTIONS.stores),
+          getCollection(COLLECTIONS.categories),
+          getCollection(COLLECTIONS.products),
+          getCollection(COLLECTIONS.orders),
+          getCollection(COLLECTIONS.rentals),
+        ]);
+        const [store, categoryDocs, productDocs, orderDocs, rentalDocs] = await Promise.all([
+          stores.findOne({ id: PRIMARY_STORE_ID }),
+          categories.find({}).sort({ order: 1, name: 1 }).toArray(),
+          products.find({}).sort({ featured: -1, createdAt: -1 }).toArray(),
+          orders.find({}).sort({ createdAt: -1 }).toArray(),
+          rentals.find({}).sort({ createdAt: -1 }).toArray(),
+        ]);
 
-      res.setHeader("Cache-Control", "no-store");
-      res.json({
-        store: stripMongo(store),
-        categories: categoryDocs.map((doc) => stripMongo(doc)),
-        products: productDocs.map((doc) => stripMongo(doc)),
-        orders: orderDocs.map((doc) => stripMongo(doc)),
-        rentals: rentalDocs.map((doc) => stripMongo(doc)),
-      });
+        res.setHeader("Cache-Control", "no-store");
+        res.json({
+          store: stripMongo(store),
+          categories: categoryDocs.map((doc) => stripMongo(doc)),
+          products: productDocs.map((doc) => stripMongo(doc)),
+          orders: orderDocs.map((doc) => stripMongo(doc)),
+          rentals: rentalDocs.map((doc) => stripMongo(doc)),
+        });
+      } catch (err) {
+        console.error("[API] /api/bootstrap degraded (DB unavailable):", safeErrorForConsole(err));
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json({
+          store: null,
+          categories: [],
+          products: [],
+          orders: [],
+          rentals: [],
+          dbError: apiErrorDetails(err).error,
+        });
+      }
     }),
   );
 
@@ -861,9 +874,21 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   app.get(
     "/api/auth/me",
     asyncHandler(async (req, res) => {
-      const user = await getAuthUser(req);
-      if (!user) throw new HttpError(401, "Not signed in.");
-      res.json({ user: safeUser(user) });
+      try {
+        const user = await getAuthUser(req);
+        if (!user) {
+          res.status(401).json({ ok: false, user: null, error: { name: "AuthError", code: "NOT_SIGNED_IN", message: "Not signed in." } });
+          return;
+        }
+        res.json({ user: safeUser(user) });
+      } catch (err) {
+        console.error("[API] /api/auth/me DB/auth lookup failed:", safeErrorForConsole(err));
+        res.status(503).setHeader("Content-Type", "application/json; charset=utf-8").json({
+          ok: false,
+          user: null,
+          error: apiErrorDetails(err).error,
+        });
+      }
     }),
   );
 

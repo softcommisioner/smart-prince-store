@@ -42,6 +42,7 @@ export interface BootstrapPayload {
   products: Product[];
   orders: Order[];
   rentals?: RentalRequest[];
+  dbError?: { name?: string; code?: string | number | null; message?: string };
 }
 
 export interface NewOrderInput {
@@ -300,9 +301,13 @@ export async function loginAccount(email: string, password: string): Promise<Aut
 
 export async function fetchMe(): Promise<AuthUser | null> {
   try {
-    const data = await request<{ user: AuthUser }>("/api/auth/me");
-    return data.user;
-  } catch {
+    const data = await request<{ user: AuthUser | null }>("/api/auth/me");
+    return data.user ?? null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // 401/unauthenticated is expected for visitors; DB outages should not crash the app.
+    if (/not signed in|401/i.test(message)) return null;
+    console.warn("[PRINCE ONLINE STORE] /api/auth/me unavailable:", message);
     return null;
   }
 }

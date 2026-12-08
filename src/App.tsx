@@ -120,7 +120,13 @@ export default function App() {
           data.categories && data.categories.length > 0 ? data.categories : DEFAULT_CATEGORIES,
         );
         setStore(data.store ?? null);
-        setDataState("online");
+        if (data.dbError?.message) {
+          console.error("[PRINCE ONLINE STORE] Bootstrap DB error:", data.dbError.message);
+          setBootstrapError(String(data.dbError.message));
+          setDataState("offline");
+        } else {
+          setDataState("online");
+        }
       } catch (error) {
         if (cancelled) return;
         const message = error instanceof Error ? error.message : String(error);
