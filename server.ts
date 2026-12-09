@@ -1469,8 +1469,9 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       }
 
       const collection = await getCollection(COLLECTIONS.cctvRequests);
-      const count = await collection.countDocuments();
-      const id = `CCTV-${1001 + count + Math.floor(Math.random() * 40)}`;
+      const id = `CCTV-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1000)
+        .toString()
+        .padStart(3, "0")}`;
       const now = new Date();
       const authUser = await getAuthUser(req);
       const doc = {
