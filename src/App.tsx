@@ -10,7 +10,7 @@ import { ShoppingAssistantWidget } from "./components/ShoppingAssistantWidget";
 import { SuperAdminView } from "./components/SuperAdminView";
 import { AuthModal } from "./components/AuthModal";
 import { AccountView } from "./components/AccountView";
-import { INITIAL_ORDERS, INITIAL_PRODUCTS } from "./data/catalog";
+import { CctvSupportSection } from "./components/CctvSupportSection";
 import {
   createCategory,
   createOrder,
@@ -20,7 +20,6 @@ import {
   deleteProduct,
   fetchBootstrap,
   fetchProduct,
-  resetProductCatalog,
   updateCategory,
   updateOrderStatus,
   updateProduct,
@@ -80,8 +79,8 @@ const DEFAULT_CATEGORIES: CategoryRecord[] = PRODUCT_CATEGORIES.map((name, index
 }));
 
 export default function App() {
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
-  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [rentals, setRentals] = useState<RentalRequest[]>([]);
   const [cart, setCart] = useState<CartItem[]>(() =>
     loadStored<CartItem[]>(CART_STORAGE_KEY, []),
@@ -336,11 +335,6 @@ export default function App() {
     }
   };
 
-  const handleResetCatalog = async () => {
-    const restored = await resetProductCatalog();
-    setProducts(restored.map(normalizeProduct));
-  };
-
   const handleUpdateOrderStatus = async (orderId: string, status: OrderStatus) => {
     const updated = await updateOrderStatus(orderId, status);
     setOrders((prev) => prev.map((order) => (order.id === orderId ? updated : order)));
@@ -410,7 +404,6 @@ export default function App() {
             onAddProduct={handleAddProduct}
             onUpdateProduct={handleUpdateProduct}
             onDeleteProduct={handleDeleteProduct}
-            onResetCatalog={handleResetCatalog}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onDeleteOrder={handleDeleteOrder}
             onAddCategory={handleAddCategory}
@@ -445,6 +438,8 @@ export default function App() {
             />
 
             <LocalDeliverySection />
+
+            <CctvSupportSection />
           </>
         )}
       </main>

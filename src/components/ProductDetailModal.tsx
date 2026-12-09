@@ -54,6 +54,7 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
   const specEntries = Object.entries(specs).filter(([k, v]) => Boolean(k) && v !== undefined && v !== null);
   const rentalAvailable = Boolean(product.rentalAvailable) || product.offerType === "rent" || product.offerType === "both";
   const canBuy = product.offerType !== "rent";
+  const isCctv = /cctv|security camera/i.test(`${product.category} ${product.name}`);
   const dailyRate = Math.max(0, Math.round(Number(product.rentalPricePerDayFrw ?? 0)));
   const rentalTotal = rentalDays * dailyRate;
 
@@ -106,6 +107,31 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
             )}
 
             <p className="text-sm text-slate-600 leading-relaxed mb-5">{product.description}</p>
+
+            {isCctv && (
+              <div className="mb-5 rounded-xl border border-orange-100 bg-orange-50/60 p-3.5">
+                <p className="text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-[#FF5500]" /> CCTV installation included
+                </p>
+                <p className="text-xs text-slate-600 mt-1">
+                  Buying this camera includes professional installation assistance. Already bought a
+                  camera or having setup issues?{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      window.setTimeout(() => {
+                        document.getElementById("cctv-support")?.scrollIntoView({ behavior: "smooth" });
+                      }, 80);
+                    }}
+                    className="font-semibold text-[#C2410C] underline underline-offset-2 cursor-pointer"
+                  >
+                    Book CCTV / camera support
+                  </button>{" "}
+                  or WhatsApp {STORE_INFO.phone}.
+                </p>
+              </div>
+            )}
 
             <div className="mb-6">
               <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-2.5">Technical Specifications</h3>

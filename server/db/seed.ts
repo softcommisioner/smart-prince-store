@@ -1,7 +1,6 @@
 import {
   DEFAULT_STORE_BANK_ACCOUNTS,
   DEFAULT_STORE_PAYMENT_DETAILS,
-  INITIAL_PRODUCTS,
   STORE_BUSINESS_NAME,
   STORE_BUSINESS_TAGLINE,
   STORE_INFO,
@@ -9,7 +8,7 @@ import {
   STORE_PAYMENT_PHONE,
 } from "../../src/data/catalog.js";
 import { hashPassword } from "./auth.js";
-import { COLLECTIONS, getCollection, getDb } from "./connection.js";
+import { COLLECTIONS, getDb } from "./connection.js";
 
 export const PRIMARY_STORE_ID = "BIZ-001";
 export const SUPER_ADMIN_EMAIL = "iceprinceempire@gmail.com";
@@ -35,9 +34,10 @@ function slugify(value: string): string {
 }
 
 /**
- * Idempotent seed. Safe to call on every boot: documents are upserted by their
- * stable identifiers and sample products are only inserted when the products
- * collection is empty.
+ * Idempotent seed. Safe to call on every boot: the store, super admin account
+ * and categories are upserted by their stable identifiers. Real products,
+ * orders, users, rentals and CCTV requests are never injected - the app starts
+ * clean and stays ready for real data entered by the Super Admin or Sellers.
  */
 export async function seedDatabase(): Promise<void> {
   const db = await getDb();
@@ -108,62 +108,7 @@ export async function seedDatabase(): Promise<void> {
     ),
   );
 
-  const products = db.collection(COLLECTIONS.products);
-  const productCount = await products.countDocuments();
-  if (productCount === 0) {
-    const docs = INITIAL_PRODUCTS.map((product) => ({
-      ...product,
-      specs: { ...product.specs },
-      createdAt: now,
-      updatedAt: now,
-    }));
-    if (docs.length > 0) {
-      await products.insertMany(docs);
-    }
-    console.log(`[Seed] Inserted ${docs.length} sample PRINCE ONLINE STORE products.`);
-  }
-
-  const rentals = db.collection(COLLECTIONS.rentals);
-  const rentalCount = await rentals.countDocuments();
-  if (rentalCount === 0) {
-    await rentals.insertOne({
-      id: "RNT-1001",
-      createdAt: now.toISOString(),
-      productId: "sp-cam-sony-a7iv",
-      productName: "Sony Alpha A7 IV Mirrorless + 50mm f/1.4 Kit",
-      customerName: "Sample Customer",
-      phone: "+250788000000",
-      email: "sample@example.com",
-      startDate: new Date(now.getTime() + 86400000).toISOString().slice(0, 10),
-      endDate: new Date(now.getTime() + 3 * 86400000).toISOString().slice(0, 10),
-      durationDays: 3,
-      dailyRateFrw: 85000,
-      totalFrw: 255000,
-      depositFrw: 200000,
-      notes: "Sample rental request for testing.",
-      status: "Pending",
-      updatedAt: now,
-    });
-    console.log("[Seed] Inserted sample rental request.");
-  }
-
   console.log(
-    `[Seed] PRINCE ONLINE STORE ready (store ${PRIMARY_STORE_ID}, super admin ${SUPER_ADMIN_EMAIL}, ${SEED_CATEGORIES.length} categories).`,
+    `[Seed] PRINCE ONLINE STORE ready (store ${PRIMARY_STORE_ID}, super admin ${SUPER_ADMIN_EMAIL}, ${SEED_CATEGORIES.length} categories). No demo products, orders, users or rentals are seeded.`,
   );
-}
-
-/** Restore the default product catalog (used by the admin "Restore" action). */
-export async function resetProductCatalog(): Promise<void> {
-  const products = await getCollection(COLLECTIONS.products);
-  const now = new Date();
-  await products.deleteMany({});
-  const docs = INITIAL_PRODUCTS.map((product) => ({
-    ...product,
-    specs: { ...product.specs },
-    createdAt: now,
-    updatedAt: now,
-  }));
-  if (docs.length > 0) {
-    await products.insertMany(docs);
-  }
 }

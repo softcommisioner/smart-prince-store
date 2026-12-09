@@ -26,7 +26,6 @@ import {
   getCollection,
   initDatabase,
   logActivity,
-  resetProductCatalog,
   verifyPassword,
   hashPassword,
 } from "./server/db/index.js";
@@ -40,6 +39,7 @@ const isProd = process.env.NODE_ENV === "production";
 const ORDER_STATUSES = ["Confirmed", "Out for Delivery", "Delivered"] as const;
 const DELIVERY_ZONES = ["kigali-courier", "kigali-pickup", "upcountry-rwanda"] as const;
 const PAYMENT_METHODS = ["Bank", "Mobile Money"] as const;
+const CCTV_REQUEST_STATUSES = ["Pending", "Scheduled", "In Progress", "Resolved"] as const;
 
 const FREE_KIGALI_DELIVERY_THRESHOLD_FRW = 300000;
 const KIGALI_COURIER_FEE_FRW = 3000;
@@ -328,22 +328,61 @@ function formatFrw(amount: number): string {
 }
 
 /**
- * Fast, deterministic, English-only fallback used when Gemini is not configured
- * or cannot be reached. Keeps the assistant useful and responsive.
+ * Fast, deterministic fallback used only when Gemini is not configured or
+ * cannot be reached. Replies in Kinyarwanda when the customer writes
+ * Kinyarwanda, otherwise in English. Never dumps unrelated static catalog lists.
  */
 function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): string {
   const query = message.toLowerCase();
   const inStock = catalog.filter((item) => item.stock > 0);
+  const isKinyarwanda =
+    /(ndashaka|nshaka|mfasha|mfashe|nifuza|kugura|gura|kwishyura|ubwishyu|amafaranga|ikarita|ni gute|hehe|mufite|murakora|kamera|cctv|indi|vuba|cyane|nyuma|ubu|kigali|murakoze|yego|oya|murabeho)/i.test(
+      query,
+    );
+
+  const paymentFr =
+    "PRINCE ONLINE STORE yemera kwishyura ukoresheje Banki cyangwa Mobile Money (amafaranga yose ni FRW).\n• Banki: BK 100165474982, Bank of Africa 01434500008, Equity Bank 4015101172755 — konti ya HIRWA PETER PRINCE.\n• Mobile Money: *182*1*1*0793863781#.\nNyuma yo kwishyura, ohereza ifoto y'ubwishyu (screenshot) kuri WhatsApp +250 793 863 781.";
+
+  if (isKinyarwanda) {
+    if (/(kwishyura|ubwishyu|amafaranga|banki|momo|mobile money|screenshot|ikarita)/.test(query)) {
+      return paymentFr;
+    }
+    if (/(delivery|gutwara|kuzana|kigali|musanze|rubavu|huye|pickup|ahantu)/.test(query)) {
+      return [
+        "PRINCE ONLINE STORE itanga delivery mu Rwanda hose, ibicuruzwa biri i Kigali.",
+        "• Muri Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, ubuntu ku 300,000 FRW zisanzwe.",
+        "• Mu zindi ntara (Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza...): 7,500 FRW ku munsi ukurikira.",
+        "• Gufata ku bubiko bwa KG 161 ST, KG 153 St, Kigali ni ubuntu.",
+        paymentFr,
+      ].join("\n");
+    }
+    if (/(cctv|kamera|installation|gushyira|foto|ibibazo|setup|wrench)/.test(query)) {
+      return [
+        "PRINCE ONLINE STORE ishyiraho CCTV no gufasha mu bibazo bya kamera i Kigali n'ahandi mu Rwanda.",
+        "• Kugura kamera ya CCTV bikubonaho service yo kwishyiriraho (installation).",
+        "• Niba ufite ikibazo cyo kwishyiraho cyangwa kamera itagenda, saba CCTV Support hano ku rubuga cyangwa unyandikire kuri WhatsApp +250 793 863 781.",
+        paymentFr,
+      ].join("\n");
+    }
+    const picks = inStock.slice(0, 3);
+    if (picks.length === 0) {
+      return "Ndi umufasha wa PRINCE ONLINE STORE. Ububiko buri gusubirwamo ubu. Duhamagare cyangwa utwandikire kuri WhatsApp +250 793 863 781 mu Kigali tugufashe ako kanya.";
+    }
+    return [
+      "Ndi umufasha wa PRINCE ONLINE STORE. Dore ibicuruzwa biri mu bubiko i Kigali:",
+      ...picks.map((item) => `• ${item.name} — ${formatFrw(item.priceFrw)} (${item.stock} bihari, ${item.category})`),
+      paymentFr,
+    ].join("\n");
+  }
 
   if (/(pay|payment|bank|momo|mobile money|ussd|screenshot|transfer|account)/.test(query)) {
     return [
       "PRINCE ONLINE STORE accepts Bank transfer and Mobile Money (all prices in FRW).",
       "• Bank transfer: Bank of Kigali 100165474982, Bank of Africa 01434500008, or Equity Bank 4015101172755 — account name HIRWA PETER PRINCE.",
       "• Mobile Money: dial *182*1*1*0793863781# and confirm the amount before sending.",
-      "After paying, upload your payment screenshot at checkout and submit the order. Then message WhatsApp +250793863781 for confirmation.",
+      "After paying, upload your payment screenshot at checkout and submit the order. Then message WhatsApp +250 793 863 781 for confirmation.",
     ].join("\n");
   }
-
 
   if (/(deliver|delivery|ship|shipping|kigali|musanze|rubavu|huye|pickup)/.test(query)) {
     return [
@@ -351,7 +390,15 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
       "• Same-day courier in Kigali (Gasabo, Kicukiro, Nyarugenge): 3,000 FRW, free on orders of 300,000 FRW or more.",
       "• Next-day dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza and all districts: 7,500 FRW.",
       "• Free showroom pickup at KG 161 ST, KG 153 St, Kigali.",
-      "Pay by Bank transfer (BK, Bank of Africa, Equity Bank) or Mobile Money (*182*1*1*0793863781#). After paying, upload your payment screenshot at checkout and submit your order. Call or WhatsApp +250793863781 to confirm.",
+      "Pay by Bank transfer (BK, Bank of Africa, Equity Bank) or Mobile Money (*182*1*1*0793863781#). After paying, upload your payment screenshot at checkout and submit your order. Call or WhatsApp +250 793 863 781 to confirm.",
+    ].join("\n");
+  }
+
+  if (/(cctv|install|installation|camera setup|camera issue|not working|troubleshoot|offline)/.test(query)) {
+    return [
+      "PRINCE ONLINE STORE installs CCTV and supports camera troubleshooting across Kigali and Rwanda.",
+      "• Every CCTV camera purchase includes installation assistance.",
+      "• If you already bought a camera or have a setup/connection issue, submit a CCTV Installation / Camera Support request here on the site, or WhatsApp +250 793 863 781 with your location and issue.",
     ].join("\n");
   }
 
@@ -364,16 +411,15 @@ function buildFallbackReply(message: string, catalog: CatalogItemSummary[]): str
   const picks = (matched.length > 0 ? matched : inStock).slice(0, 3);
 
   if (picks.length === 0) {
-    return "I am the PRINCE ONLINE STORE Shopping Assistant and I answer in English only. Our catalogue is being restocked right now. Please call or WhatsApp +250793863781 and our Kigali team will help you immediately.";
+    return "I am the PRINCE ONLINE STORE Shopping Assistant. Our catalogue is being restocked right now. Please call or WhatsApp +250 793 863 781 and our Kigali team will help you immediately.";
   }
 
   const lines = picks.map(
-    (item) =>
-      `• ${item.name} — ${formatFrw(item.priceFrw)} (${item.stock} in stock, ${item.category})`,
+    (item) => `• ${item.name} — ${formatFrw(item.priceFrw)} (${item.stock} in stock, ${item.category})`,
   );
 
   return [
-    "I am the PRINCE ONLINE STORE Shopping Assistant and I answer in English only. Here are in-stock options from our Kigali showroom:",
+    "I am the PRINCE ONLINE STORE Shopping Assistant. Here are in-stock options from our Kigali showroom:",
     ...lines,
     "All prices are in FRW. Same-day delivery is available in Kigali, with next-day dispatch across Rwanda. Would you like help choosing between these, or shall I share delivery details?",
   ].join("\n");
@@ -438,6 +484,19 @@ interface AdminAssistantMetrics {
     valueFrw: number;
     byStatus: Array<{ status: string; count: number; valueFrw: number }>;
   };
+  cctv: {
+    total: number;
+    byStatus: Array<{ status: string; count: number }>;
+    recent: Array<{
+      id: string;
+      createdAt: string;
+      customerName: string;
+      phone: string;
+      location: string;
+      requestType: string;
+      status: string;
+    }>;
+  };
   recommendations: string[];
 }
 
@@ -479,6 +538,13 @@ function buildAdminRecommendations(metrics: AdminAssistantMetrics): string[] {
     );
   }
 
+  const pendingCctv = metrics.cctv.byStatus.find((entry) => entry.status === "Pending");
+  if (pendingCctv && pendingCctv.count > 0) {
+    recommendations.push(
+      `Schedule and contact ${pendingCctv.count} pending CCTV installation/support request(s) to protect customer security installs.`,
+    );
+  }
+
   const topPayment = metrics.orders.byPaymentMethod[0];
   if (topPayment && metrics.orders.totalOrderValueFrw > 0) {
     const share = Math.round((topPayment.valueFrw / metrics.orders.totalOrderValueFrw) * 100);
@@ -510,8 +576,9 @@ async function buildAdminMetrics(): Promise<AdminAssistantMetrics> {
   const users = await getCollection(COLLECTIONS.users);
   const stores = await getCollection(COLLECTIONS.stores);
   const rentals = await getCollection(COLLECTIONS.rentals);
+  const cctvRequests = await getCollection(COLLECTIONS.cctvRequests);
 
-  const [productDocs, orderDocs, userDocs, storeCount, rentalDocs] = await Promise.all([
+  const [productDocs, orderDocs, userDocs, storeCount, rentalDocs, cctvDocs] = await Promise.all([
     products.find({}).toArray(),
     orders.find({}, { projection: { paymentScreenshot: 0 } }).toArray(),
     users
@@ -519,6 +586,7 @@ async function buildAdminMetrics(): Promise<AdminAssistantMetrics> {
       .toArray(),
     stores.countDocuments({}),
     rentals.find({}).toArray(),
+    cctvRequests.find({}).sort({ createdAt: -1 }).toArray(),
   ]);
 
   let totalUnits = 0;
@@ -689,6 +757,24 @@ async function buildAdminMetrics(): Promise<AdminAssistantMetrics> {
     rentalStatusMap.set(status, bucket);
   }
 
+  const cctvStatusMap = new Map<string, number>();
+  for (const doc of cctvDocs) {
+    const status = String(doc.status ?? "Pending");
+    cctvStatusMap.set(status, (cctvStatusMap.get(status) ?? 0) + 1);
+  }
+  const cctvByStatus = [...cctvStatusMap.entries()]
+    .map(([status, count]) => ({ status, count }))
+    .sort((a, b) => b.count - a.count);
+  const cctvRecent = cctvDocs.slice(0, 8).map((doc) => ({
+    id: String(doc.id ?? ""),
+    createdAt: String(doc.createdAt ?? ""),
+    customerName: String(doc.customerName ?? ""),
+    phone: String(doc.phone ?? ""),
+    location: String(doc.location ?? ""),
+    requestType: String(doc.requestType ?? "Installation"),
+    status: String(doc.status ?? "Pending"),
+  }));
+
   const metrics: AdminAssistantMetrics = {
     generatedAt: new Date().toISOString(),
     catalog: {
@@ -733,6 +819,11 @@ async function buildAdminMetrics(): Promise<AdminAssistantMetrics> {
         .map(([status, bucket]) => ({ status, ...bucket }))
         .sort((a, b) => b.count - a.count),
     },
+    cctv: {
+      total: cctvDocs.length,
+      byStatus: cctvByStatus,
+      recent: cctvRecent,
+    },
     recommendations: [],
   };
 
@@ -772,6 +863,10 @@ function formatAdminMetricsForPrompt(metrics: AdminAssistantMetrics): string {
     "RENTALS",
     `- Total rental requests: ${rentals.total}; rental value: ${formatFrw(rentals.valueFrw)}; by status: ${rentals.byStatus.map((entry) => `${entry.status}: ${entry.count}`).join("; ") || "none"}.`,
     "",
+    "CCTV INSTALLATION & CAMERA SUPPORT REQUESTS",
+    `- Total CCTV requests: ${metrics.cctv.total}; by status: ${metrics.cctv.byStatus.map((entry) => `${entry.status}: ${entry.count}`).join("; ") || "none"}.`,
+    `- Recent CCTV requests: ${metrics.cctv.recent.map((request) => `#${request.id} ${request.customerName} (${request.phone}) ${request.location} ${request.requestType} status=${request.status}`).join("; ") || "none"}.`,
+    "",
     "DETERMINISTIC RECOMMENDATIONS",
     ...metrics.recommendations.map((recommendation, index) => `${index + 1}. ${recommendation}`),
   ].join("\n");
@@ -787,6 +882,16 @@ function buildAdminFallbackReply(message: string, metrics: AdminAssistantMetrics
   const isOrders = /(order|payment|revenue|sale|audit|screenshot|delivery|dispatch)/.test(query);
   const isUsers = /(user|seller|buyer|account|store|distribution|vendor)/.test(query);
   const isGrowth = /(growth|plan|action|recommend|improve|strategy|opportunit)/.test(query);
+  const isCctv = /(cctv|installation|install|troubleshoot|camera support|camera request)/.test(query);
+
+  if (isCctv) {
+    return [
+      "CCTV installation & camera support (live data):",
+      `• Total requests: ${metrics.cctv.total}; by status: ${metrics.cctv.byStatus.map((entry) => `${entry.status} ${entry.count}`).join("; ") || "none"}.`,
+      `• Recent: ${metrics.cctv.recent.slice(0, 4).map((request) => `#${request.id} ${request.customerName} (${request.phone}) ${request.location} ${request.requestType} ${request.status}`).join("; ") || "none"}.`,
+      "Recommendation: contact and schedule pending installs first, then log technician notes as work progresses.",
+    ].join("\n");
+  }
 
   if (isGrowth) {
     return [
@@ -996,17 +1101,6 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       if (result.deletedCount === 0) throw new HttpError(404, "Product not found.");
       void logActivity("product.delete", "product", req.params.id);
       res.json({ ok: true });
-    }),
-  );
-
-  app.post(
-    "/api/products/reset",
-    asyncHandler(async (_req, res) => {
-      await resetProductCatalog();
-      void logActivity("product.reset", "product", undefined);
-      const products = await getCollection(COLLECTIONS.products);
-      const docs = await products.find({}).sort({ featured: -1, createdAt: -1 }).toArray();
-      res.json({ products: docs.map((doc) => stripMongo(doc)) });
     }),
   );
 
@@ -1342,6 +1436,99 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       res.json({ rental: stripMongo(result) });
     }),
   );
+  // ---------------------------------------------------------------------------
+  // CCTV installation & camera support requests
+  // ---------------------------------------------------------------------------
+  app.get(
+    "/api/cctv-requests",
+    asyncHandler(async (req, res) => {
+      requireAdmin(await getAuthUser(req));
+      const collection = await getCollection(COLLECTIONS.cctvRequests);
+      const docs = await collection.find({}).sort({ createdAt: -1 }).toArray();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({ requests: docs.map((doc) => stripMongo(doc)) });
+    }),
+  );
+
+  app.post(
+    "/api/cctv-requests",
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const customerName = asString(body.customerName);
+      const phone = asString(body.phone).replace(/\s+/g, "");
+      const location = asString(body.location);
+      const requestType = asString(body.requestType, "Installation").slice(0, 60) || "Installation";
+      const productOrderDetails = asString(body.productOrderDetails).slice(0, 1000);
+      const description = asString(body.description).slice(0, 2000);
+
+      if (customerName.length < 2) throw new HttpError(400, "Please provide your full name.");
+      if (phone.length < 9) throw new HttpError(400, "Please provide a valid phone/WhatsApp number.");
+      if (location.length < 2) throw new HttpError(400, "Please provide your location in Kigali/Rwanda.");
+      if (description.length < 5) {
+        throw new HttpError(400, "Please describe the installation request or camera issue.");
+      }
+
+      const collection = await getCollection(COLLECTIONS.cctvRequests);
+      const count = await collection.countDocuments();
+      const id = `CCTV-${1001 + count + Math.floor(Math.random() * 40)}`;
+      const now = new Date();
+      const authUser = await getAuthUser(req);
+      const doc = {
+        id,
+        createdAt: now.toISOString(),
+        customerName,
+        phone,
+        location,
+        requestType,
+        productOrderDetails,
+        description,
+        status: "Pending" as const,
+        technicianNotes: "",
+        userId: authUser ? String(authUser.id || "") : asString(body.userId),
+        updatedAt: now,
+      };
+      await collection.insertOne(doc);
+      void logActivity("cctv.create", "cctv_request", id, { phone, requestType });
+      res.status(201).json({ request: stripMongo(doc) });
+    }),
+  );
+
+  app.patch(
+    "/api/cctv-requests/:id",
+    asyncHandler(async (req, res) => {
+      requireAdmin(await getAuthUser(req));
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const updates: Record<string, unknown> = {};
+
+      if (body.status !== undefined) {
+        const status = asString(body.status);
+        if (!CCTV_REQUEST_STATUSES.includes(status as (typeof CCTV_REQUEST_STATUSES)[number])) {
+          throw new HttpError(400, "Invalid CCTV request status.");
+        }
+        updates.status = status;
+      }
+      if (body.technicianNotes !== undefined) {
+        updates.technicianNotes = asString(body.technicianNotes).slice(0, 2000);
+      }
+      if (Object.keys(updates).length === 0) {
+        throw new HttpError(400, "No changes were provided.");
+      }
+      updates.updatedAt = new Date();
+
+      const collection = await getCollection(COLLECTIONS.cctvRequests);
+      const result = await collection.findOneAndUpdate(
+        { id: req.params.id },
+        { $set: updates },
+        { returnDocument: "after" },
+      );
+      if (!result) throw new HttpError(404, "CCTV request not found.");
+      void logActivity("cctv.update", "cctv_request", req.params.id, {
+        fields: Object.keys(updates).filter((key) => key !== "updatedAt"),
+      });
+      res.json({ request: stripMongo(result) });
+    }),
+  );
+
   // ---------------------------------------------------------------------------
   // Auth + activity logs
   // ---------------------------------------------------------------------------
@@ -2036,7 +2223,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
   );
 
   // ---------------------------------------------------------------------------
-  // AI Shopping & Product Assistant (English only)
+  // AI Shopping & Product Assistant (customer-exclusive; Kinyarwanda/English)
   // ---------------------------------------------------------------------------
   app.post(
     "/api/assistant",
@@ -2087,8 +2274,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
 
         const systemInstruction = [
           "You are the exclusive SUPER ADMIN OPERATIONS ANALYST for PRINCE ONLINE STORE in Kigali, Rwanda.",
-          `You are speaking only to an authenticated super admin (${adminUser.email ?? "super admin"}). Reply in clear English.`,
-          "Your job is deep, structured, data-backed analysis of the LIVE store database: catalog inventory and stock levels, categories, customer orders, payment methods and screenshot status, registered users/sellers, stores, and rentals.",
+          `You are speaking only to an authenticated super admin (${adminUser.email ?? "super admin"}). Reply naturally in the SAME language the admin uses (Kinyarwanda or English).`,
+          "Your job is deep, structured, data-backed analysis of the LIVE store database: catalog inventory and stock levels, categories, customer orders, payment methods and screenshot status, registered users/sellers, stores, rentals, and CCTV installation/support requests.",
           "Rules:",
           "- Use only the live snapshot below for figures. Never invent numbers, products, orders, or users.",
           "- Be analytical and specific: give exact counts, FRW values, percentages where useful, and named items.",
@@ -2186,11 +2373,11 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
 
       const systemInstruction = [
         "You are the official Shopping & Product Assistant for PRINCE ONLINE STORE in Kigali, Rwanda.",
-        "CRITICAL LANGUAGE RULE: Reply strictly in English only. Even if the shopper writes in Kinyarwanda, French, Swahili, or any other language, politely inform them in English that you assist strictly in English and answer their question in clear English.",
+        "CRITICAL LANGUAGE RULE: Reply naturally in the SAME language the customer uses. If they write Kinyarwanda, answer in fluent Kinyarwanda. If they write English, answer in English. Do not force a language and do not paste canned templates; hold a real, helpful conversation.",
         "Store details:",
         "- Store Name: PRINCE ONLINE STORE",
         "- Address: KG 161 ST, KG 153 St, Kigali, Rwanda",
-        "- Phone / WhatsApp: +250793863781",
+        "- Phone / WhatsApp: +250 793 863 781",
         "- Email: iceprinceempire@gmail.com",
         "- Currency: Always quote all prices exclusively in FRW (Rwandan Francs).",
         "- Delivery & Pickup: All items ship directly from Kigali local inventory. Same-day courier delivery in Kigali (free on orders 300,000 FRW and above, otherwise 3,000 FRW). Next-day bus/courier dispatch to Musanze, Rubavu, Huye, Muhanga, Rusizi, Kayonza, and all Rwanda districts (7,500 FRW). Store pickup available at KG 161 ST, KG 153 St. Payment options: Bank transfer (BK 100165474982, Bank of Africa 01434500008, Equity Bank 4015101172755 - HIRWA PETER PRINCE) or Mobile Money USSD *182*1*1*0793863781#. Upload your payment screenshot at checkout to submit the order.",
@@ -2200,6 +2387,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         "Guidelines: Keep answers concise, accurate, friendly, and practical. Recommend only in-stock products with exact FRW prices. If a requested item is not in the catalog, offer the closest available category item or invite them to WhatsApp +250793863781.",
         "Payment guidance: Bank transfer uses BK 100165474982, Bank of Africa 01434500008, or Equity Bank 4015101172755 under HIRWA PETER PRINCE. Mobile Money uses USSD *182*1*1*0793863781#. Customers upload a payment screenshot at checkout and then confirm by WhatsApp +250793863781.",
         "Rentals: Products marked rental-enabled show a daily rental price and refundable deposit; explain the rental terms and direct the shopper to submit the rental request form.",
+        "CCTV installation & camera support: Every CCTV/security camera purchase includes installation assistance. If a customer already bought a camera or has installation, setup, connection, or camera troubleshooting issues, explain the fix briefly (power, network/Wi-Fi, PoE/NVR cabling, storage, app pairing) and invite them to submit the CCTV Installation / Camera Support request on the site or WhatsApp +250 793 863 781 with their location and issue.",
         "ROLE BOUNDARY: You are the CUSTOMER-EXCLUSIVE storefront assistant. You MUST NOT reveal, discuss, or speculate about internal admin data, staff accounts, user management, seller applications, internal metrics, order databases, system diagnostics, API keys, or any operational/back-office information. If asked, politely refuse and redirect to shopping help.",
       ].join("\n");
 

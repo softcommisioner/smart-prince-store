@@ -7,6 +7,8 @@ import type {
   Product,
   RentalRequest,
   RentalStatus,
+  CctvRequest,
+  CctvRequestStatus,
   AuthUser,
   SellerStatus,
   UserRole,
@@ -275,13 +277,6 @@ export async function deleteProduct(id: string): Promise<void> {
   });
 }
 
-export async function resetProductCatalog(): Promise<Product[]> {
-  const data = await request<{ products: Product[] }>("/api/products/reset", {
-    method: "POST",
-  });
-  return data.products ?? [];
-}
-
 export async function fetchCategories(): Promise<CategoryRecord[]> {
   const data = await request<{ categories: CategoryRecord[] }>("/api/categories");
   return data.categories ?? [];
@@ -387,6 +382,42 @@ export async function updateRentalStatus(id: string, status: RentalStatus): Prom
     },
   );
   return data.rental;
+}
+
+export interface NewCctvRequestInput {
+  customerName: string;
+  phone: string;
+  location: string;
+  requestType?: string;
+  productOrderDetails?: string;
+  description: string;
+}
+
+export async function fetchCctvRequests(): Promise<CctvRequest[]> {
+  const data = await request<{ requests: CctvRequest[] }>("/api/cctv-requests");
+  return data.requests ?? [];
+}
+
+export async function createCctvRequest(input: NewCctvRequestInput): Promise<CctvRequest> {
+  const data = await request<{ request: CctvRequest }>("/api/cctv-requests", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return data.request;
+}
+
+export async function updateCctvRequest(
+  id: string,
+  input: { status?: CctvRequestStatus; technicianNotes?: string },
+): Promise<CctvRequest> {
+  const data = await request<{ request: CctvRequest }>(
+    `/api/cctv-requests/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+  return data.request;
 }
 
 export async function loginAdmin(

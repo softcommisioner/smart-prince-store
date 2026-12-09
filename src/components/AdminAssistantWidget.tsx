@@ -25,6 +25,11 @@ const ADMIN_PROMPTS = [
       "Summarize users and sellers: buyers, personal sellers, shop sellers, admins, registered stores, seller approval statuses, and any distribution imbalances.",
   },
   {
+    label: "CCTV Install Requests",
+    prompt:
+      "Analyze CCTV installation and camera support requests: total requests, status breakdown (Pending, Scheduled, In Progress, Resolved), recent customers with their phone and location, and scheduling priorities.",
+  },
+  {
     label: "Growth & Action Plan",
     prompt:
       "Give a prioritized growth and action plan using the live store metrics: quick wins, risks to fix first, and clear next 30-day recommendations.",
@@ -40,7 +45,7 @@ export function AdminAssistantWidget() {
     {
       id: "welcome",
       role: "model",
-      text: "Super Admin AI Analyst online. I analyze live MongoDB data — inventory and stock levels, orders, payment methods and screenshot status, users, sellers, stores, and rentals. Ask freely or use a quick-analysis chip below.",
+      text: "Muraho! Super Admin AI Analyst online. I analyze live MongoDB data — inventory and stock levels, orders, payment methods and screenshot status, users, sellers, stores, rentals, and CCTV installation/support requests. Ask in Kinyarwanda or English, or use a quick-analysis chip below.",
     },
   ]);
 
@@ -198,7 +203,7 @@ export function AdminAssistantWidget() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about stock, orders, payments, users..."
+              placeholder="Ask about stock, orders, payments, users, CCTV..."
               aria-label="Ask Super Admin AI analyst"
               className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
             />

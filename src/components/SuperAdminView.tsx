@@ -1,12 +1,16 @@
 ﻿import {
   ArrowLeft,
+  Camera,
+  CheckCircle2,
   FolderPlus,
   ImagePlus,
   Image as ImageIcon,
   Lock,
   LogOut,
+  MapPin,
   PackagePlus,
   Pencil,
+  Phone,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -14,6 +18,7 @@
   Trash2,
   UserPlus,
   Users,
+  Wrench,
   X,
 } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
@@ -22,14 +27,17 @@ import {
   createAdminUser,
   deleteAdminUser,
   fetchAdminUsers,
+  fetchCctvRequests,
   fetchOrderPaymentScreenshot,
   loginAdmin,
   updateAdminUser,
+  updateCctvRequest,
   type AdminSellerType,
   type AdminUserRecord,
   type CategoryRecord,
   type StoreRecord,
 } from "../lib/api";
+import type { CctvRequest } from "../types/store";
 import { compressImageFile } from "../lib/image";
 import { AdminAssistantWidget } from "./AdminAssistantWidget";
 import {
@@ -63,7 +71,6 @@ interface SuperAdminViewProps {
   onAddProduct: (product: Product) => Promise<void> | void;
   onUpdateProduct: (productId: string, product: Product) => Promise<void> | void;
   onDeleteProduct: (productId: string) => Promise<void> | void;
-  onResetCatalog: () => Promise<void> | void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => Promise<void> | void;
   onUpdateRentalStatus?: (id: string, status: import("../types/store").RentalStatus) => Promise<void> | void;
@@ -126,7 +133,6 @@ export function SuperAdminView({
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
-  onResetCatalog,
   onUpdateOrderStatus,
   onDeleteOrder,
   onUpdateRentalStatus,
@@ -144,7 +150,7 @@ export function SuperAdminView({
   const [adminEmail, setAdminEmail] = useState("iceprinceempire@gmail.com");
 
   const [activeTab, setActiveTab] = useState<
-    "inventory" | "orders" | "rentals" | "categories" | "users"
+    "inventory" | "orders" | "cctv" | "categories" | "users"
   >("inventory");
 
   // Add / edit product form state
@@ -199,6 +205,14 @@ export function SuperAdminView({
   const [userPaymentForm, setUserPaymentForm] = useState<PaymentFormValue>(EMPTY_PAYMENT_FORM);
   const [isUserSaving, setIsUserSaving] = useState(false);
 
+  // CCTV installation & camera support requests
+  const [cctvRequests, setCctvRequests] = useState<CctvRequest[]>([]);
+  const [cctvLoading, setCctvLoading] = useState(false);
+  const [cctvError, setCctvError] = useState<string | null>(null);
+  const [cctvNotice, setCctvNotice] = useState<string | null>(null);
+  const [cctvNotesDraft, setCctvNotesDraft] = useState<Record<string, string>>({});
+  const [cctvSavingId, setCctvSavingId] = useState<string | null>(null);
+
   useEffect(() => {
     if (activeTab !== "users" || !isAuthenticated) return;
     let cancelled = false;
@@ -220,6 +234,83 @@ export function SuperAdminView({
       cancelled = true;
     };
   }, [activeTab, isAuthenticated]);
+
+  useEffect(() => {
+    if (activeTab !== "cctv" || !isAuthenticated) return;
+    let cancelled = false;
+    setCctvLoading(true);
+    setCctvError(null);
+    fetchCctvRequests()
+      .then((records) => {
+        if (cancelled) return;
+        setCctvRequests(records);
+        setCctvNotesDraft(
+          Object.fromEntries(records.map((request) => [request.id, request.technicianNotes ?? ""])),
+        );
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCctvError(err instanceof Error ? err.message : "Could not load CCTV support requests.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCctvLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, isAuthenticated]);
+
+  const handleCctvStatusChange = async (request: CctvRequest, status: string) => {
+    setCctvError(null);
+    setCctvNotice(null);
+    setCctvSavingId(request.id);
+    try {
+      const updated = await updateCctvRequest(request.id, {
+        status: status as CctvRequest["status"],
+      });
+      setCctvRequests((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setCctvNotice(`Updated ${updated.id} to ${updated.status}.`);
+    } catch (err) {
+      setCctvError(err instanceof Error ? err.message : "Could not update the CCTV request.");
+    } finally {
+      setCctvSavingId(null);
+    }
+  };
+
+  const handleCctvSaveNotes = async (request: CctvRequest) => {
+    setCctvError(null);
+    setCctvNotice(null);
+    setCctvSavingId(request.id);
+    try {
+      const updated = await updateCctvRequest(request.id, {
+        technicianNotes: cctvNotesDraft[request.id] ?? "",
+      });
+      setCctvRequests((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setCctvNotice(`Saved technician notes for ${updated.id}.`);
+    } catch (err) {
+      setCctvError(err instanceof Error ? err.message : "Could not save technician notes.");
+    } finally {
+      setCctvSavingId(null);
+    }
+  };
+
+  const reloadCctvRequests = () => {
+    if (!isAuthenticated) return;
+    setCctvLoading(true);
+    setCctvError(null);
+    fetchCctvRequests()
+      .then((records) => {
+        setCctvRequests(records);
+        setCctvNotesDraft(
+          Object.fromEntries(records.map((request) => [request.id, request.technicianNotes ?? ""])),
+        );
+      })
+      .catch((err) =>
+        setCctvError(err instanceof Error ? err.message : "Could not load CCTV support requests."),
+      )
+      .finally(() => setCctvLoading(false));
+  };
 
   const resetProductForm = () => {
     setEditingProduct(null);
@@ -317,6 +408,17 @@ export function SuperAdminView({
       return;
     }
 
+    const parsedRentalPrice = Number(rentalPricePerDayFrw);
+    const parsedRentalDeposit = Number(rentalDepositFrw);
+    if (
+      (offerType === "rent" || offerType === "both") &&
+      (!Number.isFinite(parsedRentalPrice) || parsedRentalPrice <= 0)
+    ) {
+      setFormError("Enter a valid daily rental price (FRW) for rental-enabled products.");
+      return;
+    }
+
+
     const specs: Record<string, string> = {};
     specsInput
       .split("\n")
@@ -349,6 +451,12 @@ export function SuperAdminView({
         description.trim() ||
         `Available in Kigali local inventory at PRINCE ONLINE STORE (${category}).`,
       specs: Object.keys(specs).length > 0 ? specs : { Availability: "In Stock Kigali" },
+      offerType,
+      rentalAvailable: offerType !== "buy",
+      rentalPricePerDayFrw:
+        offerType !== "buy" ? Math.round(parsedRentalPrice) : undefined,
+      rentalDepositFrw:
+        offerType !== "buy" ? Math.max(0, Math.round(parsedRentalDeposit || 0)) : undefined,
     };
 
     setIsSaving(true);
@@ -375,17 +483,6 @@ export function SuperAdminView({
       if (editingProduct?.id === product.id) resetProductForm();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not delete the product.");
-    }
-  };
-
-  const handleResetCatalog = async () => {
-    setFormError(null);
-    try {
-      await onResetCatalog();
-      resetProductForm();
-      setFormNotice("Default PRINCE ONLINE STORE catalog restored in MongoDB.");
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not restore the catalog.");
     }
   };
 
@@ -765,6 +862,17 @@ export function SuperAdminView({
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab("cctv")}
+          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+            activeTab === "cctv"
+              ? "bg-slate-900 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          CCTV Support ({cctvRequests.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("categories")}
           className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === "categories"
@@ -919,6 +1027,68 @@ export function SuperAdminView({
                 </div>
               </div>
 
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+                <div>
+                  <label
+                    htmlFor="prod-offer"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Listing Type
+                  </label>
+                  <select
+                    id="prod-offer"
+                    value={offerType}
+                    onChange={(e) => setOfferType(e.target.value as "buy" | "rent" | "both")}
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
+                  >
+                    <option value="buy">For Sale only</option>
+                    <option value="rent">For Rent only</option>
+                    <option value="both">For Sale &amp; Rent</option>
+                  </select>
+                </div>
+                {offerType !== "buy" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="prod-rent-day"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Rental / Day (FRW)
+                      </label>
+                      <input
+                        id="prod-rent-day"
+                        type="number"
+                        min="100"
+                        step="500"
+                        required
+                        value={rentalPricePerDayFrw}
+                        onChange={(e) => setRentalPricePerDayFrw(e.target.value)}
+                        placeholder="25000"
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:border-[#FF5500]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="prod-rent-deposit"
+                        className="block text-xs font-semibold text-slate-700 mb-1"
+                      >
+                        Refundable Deposit (FRW)
+                      </label>
+                      <input
+                        id="prod-rent-deposit"
+                        type="number"
+                        min="0"
+                        step="500"
+                        value={rentalDepositFrw}
+                        onChange={(e) => setRentalDepositFrw(e.target.value)}
+                        placeholder="50000"
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:border-[#FF5500]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label
                   htmlFor="prod-preset"
@@ -1044,14 +1214,6 @@ export function SuperAdminView({
               <h2 className="font-display text-base font-bold text-slate-900">
                 Active Store Inventory
               </h2>
-              <button
-                type="button"
-                onClick={() => void handleResetCatalog()}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Restore Default Catalog</span>
-              </button>
             </div>
 
             <div className="overflow-x-auto">
@@ -1648,6 +1810,183 @@ export function SuperAdminView({
               </div>
             )}
           </div>
+        </div>
+      ) : activeTab === "cctv" ? (
+        /* CCTV Installation & Camera Support */
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Camera className="w-5 h-5 text-[#FF5500]" />
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  CCTV Installation &amp; Camera Support Requests
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Schedule installs, track camera troubleshooting, and log technician notes.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={reloadCctvRequests}
+              disabled={cctvLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#FF5500] hover:text-[#FF5500] transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <RotateCcw className={`w-3.5 h-3.5 ${cctvLoading ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
+
+          {cctvError && (
+            <div className="m-6 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
+              {cctvError}
+            </div>
+          )}
+          {cctvNotice && (
+            <div className="m-6 mb-0 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700 font-medium">
+              {cctvNotice}
+            </div>
+          )}
+
+          {cctvLoading ? (
+            <div className="p-12 text-center text-sm text-slate-500">Loading CCTV requests…</div>
+          ) : cctvRequests.length === 0 ? (
+            <div className="p-12 text-center text-sm text-slate-500">
+              No CCTV installation or camera support requests yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {cctvRequests.map((request) => {
+                const digits = request.phone.replace(/\D/g, "");
+                const waNumber = digits.startsWith("0") ? `250${digits.slice(1)}` : digits;
+                return (
+                  <div key={request.id} className="p-6 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className="font-mono font-bold text-slate-900">#{request.id}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{new Date(request.createdAt).toLocaleString()}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#C2410C]">
+                        <Wrench className="w-3.5 h-3.5" />
+                        {request.requestType || "Installation"}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      <div className="space-y-1.5">
+                        <p className="font-display text-base font-semibold text-slate-900">
+                          {request.customerName}
+                        </p>
+                        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                          <a
+                            href={`https://wa.me/${waNumber}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-mono text-slate-700 hover:text-[#FF5500]"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            {request.phone}
+                          </a>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5" />
+                            {request.location}
+                          </span>
+                        </p>
+                        {request.productOrderDetails && (
+                          <p className="text-xs text-slate-500">
+                            Camera / order:{" "}
+                            <span className="font-medium text-slate-700">
+                              {request.productOrderDetails}
+                            </span>
+                          </p>
+                        )}
+                        <p className="text-sm text-slate-700 leading-relaxed max-w-2xl">
+                          {request.description}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`inline-flex items-center gap-1 self-start rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                          request.status === "Resolved"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : request.status === "In Progress"
+                              ? "bg-blue-100 text-blue-700"
+                              : request.status === "Scheduled"
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {request.status}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col lg:flex-row lg:items-end gap-3">
+                      <div>
+                        <label
+                          htmlFor={`cctv-status-${request.id}`}
+                          className="block text-[11px] font-semibold text-slate-500 mb-1"
+                        >
+                          Status
+                        </label>
+                        <select
+                          id={`cctv-status-${request.id}`}
+                          value={request.status}
+                          disabled={cctvSavingId === request.id}
+                          onChange={(e) => void handleCctvStatusChange(request, e.target.value)}
+                          className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#FF5500] cursor-pointer disabled:opacity-60"
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="Scheduled">Scheduled</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Resolved">Resolved</option>
+                        </select>
+                      </div>
+
+                      <div className="flex-1">
+                        <label
+                          htmlFor={`cctv-notes-${request.id}`}
+                          className="block text-[11px] font-semibold text-slate-500 mb-1"
+                        >
+                          Technician notes
+                        </label>
+                        <textarea
+                          id={`cctv-notes-${request.id}`}
+                          rows={2}
+                          value={cctvNotesDraft[request.id] ?? ""}
+                          onChange={(e) =>
+                            setCctvNotesDraft((prev) => ({ ...prev, [request.id]: e.target.value }))
+                          }
+                          placeholder="Scheduled date, technician assigned, work done..."
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-[#FF5500] resize-y"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCctvSaveNotes(request)}
+                          disabled={cctvSavingId === request.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-[#FF5500] transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          Save notes
+                        </button>
+                        <a
+                          href={`https://wa.me/${waNumber}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
         /* Categories Manager */

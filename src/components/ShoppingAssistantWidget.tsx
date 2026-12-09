@@ -18,6 +18,7 @@ const STARTER_PROMPTS = [
   "Compare Sony vs Nikon cameras and FRW prices",
   "How do I pay by Bank transfer or Mobile Money?",
   "How does Kigali same-day delivery and rentals work?",
+  "I need CCTV installation or camera troubleshooting help",
 ];
 
 export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetProps) {
@@ -29,7 +30,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
     {
       id: "welcome",
       role: "model",
-      text: `Hello! I am the ${STORE_INFO.name} Shopping Assistant (English only). Ask me about phones, laptops, Sony & Nikon cameras, camera parts, security cameras, rentals, FRW prices, Bank/Mobile Money payment steps, or local delivery in Kigali and across Rwanda.`,
+      text: `Muraho! Hello! I am the ${STORE_INFO.name} Shopping Assistant. Ask me in Kinyarwanda or English about phones, laptops, Sony & Nikon cameras, camera parts, security cameras, camera rentals, FRW prices, Bank/Mobile Money payment steps, local delivery, or CCTV installation and camera troubleshooting.`,
     },
   ]);
 
@@ -117,7 +118,7 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
                 Storefront Assistant
               </h2>
               <p className="text-[11px] text-slate-300">
-                Customer Support · English Only · FRW &amp; Rwanda Delivery
+                Customer Support · Kinyarwanda / English · FRW, Delivery &amp; CCTV
               </p>
             </div>
             <button
@@ -192,8 +193,8 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask in English about products or FRW..."
-              aria-label="Ask shopping assistant in English"
+              placeholder="Ask in Kinyarwanda or English about products or FRW..."
+              aria-label="Ask shopping assistant in Kinyarwanda or English"
               className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5500]"
             />
             <button

@@ -108,6 +108,23 @@ export interface RentalRequest {
   status: RentalStatus;
 }
 
+export type CctvRequestStatus = "Pending" | "Scheduled" | "In Progress" | "Resolved";
+
+export interface CctvRequest {
+  id: string;
+  createdAt: string;
+  customerName: string;
+  phone: string;
+  location: string;
+  requestType?: string;
+  productOrderDetails?: string;
+  description: string;
+  status: CctvRequestStatus;
+  technicianNotes?: string;
+  userId?: string;
+  updatedAt?: string;
+}
+
 export interface StoreInfo {
   name: string;
   phone: string;
