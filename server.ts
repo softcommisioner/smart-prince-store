@@ -843,9 +843,9 @@ function formatAdminMetricsForPrompt(metrics: AdminAssistantMetrics): string {
     "CATALOG & INVENTORY",
     `- Total products: ${catalog.totalProducts}; total units in stock: ${catalog.totalUnits}; inventory value: ${formatFrw(catalog.inventoryValueFrw)}.`,
     `- Out of stock: ${catalog.outOfStockCount}; low stock (1-${LOW_STOCK_THRESHOLD} units): ${catalog.lowStockCount}; rental-enabled products: ${catalog.rentalEnabledCount}.`,
-    `- Low-stock watchlist: ${catalog.lowStock.map((item) => `${item.name} (${item.stock} left, ${item.category})`).join("; ") || "none"}.`,
-    `- Highest inventory value items: ${catalog.topValueItems.map((item) => `${item.name} (${item.stock} units, ${formatFrw(item.valueFrw)})`).join("; ") || "none"}.`,
-    `- Category breakdown: ${catalog.categoryBreakdown.map((entry) => `${entry.category}: ${entry.products} products, ${entry.units} units, ${formatFrw(entry.valueFrw)} value`).join("; ") || "none"}.`,
+    `- Low-stock watchlist: ${catalog.lowStock.slice(0, 5).map((item) => `${item.name} (${item.stock} left, ${item.category})`).join("; ") || "none"}.`,
+    `- Highest inventory value items: ${catalog.topValueItems.slice(0, 4).map((item) => `${item.name} (${item.stock} units, ${formatFrw(item.valueFrw)})`).join("; ") || "none"}.`,
+    `- Category breakdown: ${catalog.categoryBreakdown.slice(0, 5).map((entry) => `${entry.category}: ${entry.products} products, ${entry.units} units, ${formatFrw(entry.valueFrw)} value`).join("; ") || "none"}.`,
     "",
     "CUSTOMER ORDERS & PAYMENTS",
     `- Total orders: ${orders.totalOrders}; total order value: ${formatFrw(orders.totalOrderValueFrw)}; average order value: ${formatFrw(orders.averageOrderValueFrw)}.`,
@@ -853,8 +853,8 @@ function formatAdminMetricsForPrompt(metrics: AdminAssistantMetrics): string {
     `- By status: ${orders.byStatus.map((entry) => `${entry.status}: ${entry.count} orders (${formatFrw(entry.valueFrw)})`).join("; ") || "none"}.`,
     `- By payment method: ${orders.byPaymentMethod.map((entry) => `${entry.method}: ${entry.count} orders (${formatFrw(entry.valueFrw)})`).join("; ") || "none"}.`,
     `- Delivery zones: ${orders.deliveryZoneBreakdown.map((entry) => `${entry.zone}: ${entry.count}`).join("; ") || "none"}.`,
-    `- Best-selling products by value: ${orders.topProducts.map((entry) => `${entry.name}: ${entry.units} units (${formatFrw(entry.valueFrw)})`).join("; ") || "none"}.`,
-    `- Recent orders: ${orders.recent.map((order) => `#${order.id} ${order.customerName} (${order.phone}) ${formatFrw(order.totalFrw)} ${order.status} ${order.paymentMethod} screenshot=${order.screenshotUploaded ? "yes" : "no"}`).join("; ") || "none"}.`,
+    `- Best-selling products by value: ${orders.topProducts.slice(0, 4).map((entry) => `${entry.name}: ${entry.units} units (${formatFrw(entry.valueFrw)})`).join("; ") || "none"}.`,
+    `- Recent orders: ${orders.recent.slice(0, 4).map((order) => `#${order.id} ${order.customerName} (${order.phone}) ${formatFrw(order.totalFrw)} ${order.status} ${order.paymentMethod} screenshot=${order.screenshotUploaded ? "yes" : "no"}`).join("; ") || "none"}.`,
     "",
     "USERS, SELLERS & STORES",
     `- Total accounts: ${users.total}; buyers: ${users.buyers}; personal sellers: ${users.personalSellers}; shop sellers: ${users.shopSellers}; admins: ${users.admins}.`,
@@ -865,10 +865,10 @@ function formatAdminMetricsForPrompt(metrics: AdminAssistantMetrics): string {
     "",
     "CCTV INSTALLATION & CAMERA SUPPORT REQUESTS",
     `- Total CCTV requests: ${metrics.cctv.total}; by status: ${metrics.cctv.byStatus.map((entry) => `${entry.status}: ${entry.count}`).join("; ") || "none"}.`,
-    `- Recent CCTV requests: ${metrics.cctv.recent.map((request) => `#${request.id} ${request.customerName} (${request.phone}) ${request.location} ${request.requestType} status=${request.status}`).join("; ") || "none"}.`,
+    `- Recent CCTV requests: ${metrics.cctv.recent.slice(0, 4).map((request) => `#${request.id} ${request.customerName} (${request.phone}) ${request.location} ${request.requestType} status=${request.status}`).join("; ") || "none"}.`,
     "",
     "DETERMINISTIC RECOMMENDATIONS",
-    ...metrics.recommendations.map((recommendation, index) => `${index + 1}. ${recommendation}`),
+    ...metrics.recommendations.slice(0, 5).map((recommendation, index) => `${index + 1}. ${recommendation}`),
   ].join("\n");
 }
 
@@ -2307,7 +2307,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
             contents: messages,
             config: {
               systemInstruction,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+              maxOutputTokens: 1400,
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             },
           });
 
@@ -2333,10 +2334,10 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         return;
       }
 
-      let safeCatalog: CatalogItemSummary[] = Array.isArray(catalog) ? catalog.slice(0, 60) : [];
+      let safeCatalog: CatalogItemSummary[] = Array.isArray(catalog) ? catalog.slice(0, 30) : [];
       if (safeCatalog.length === 0) {
         const products = await getCollection(COLLECTIONS.products);
-        const docs = await products.find({}).limit(60).toArray();
+        const docs = await products.find({}).limit(30).toArray();
         safeCatalog = docs.map((doc) => ({
           id: String(doc.id ?? ""),
           name: String(doc.name ?? ""),
@@ -2363,12 +2364,14 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
 
       const catalogText = inStockCatalog
         .map((item) => {
-          const specsStr = item.specs
+          const topSpecs = item.specs
             ? Object.entries(item.specs)
-                .map(([k, v]) => `${k}: ${v}`)
+                .slice(0, 3)
+                .map(([k, v]) => `${k}: ${String(v).slice(0, 40)}`)
                 .join(", ")
             : "";
-          return `- ${item.name} | Brand: ${item.brand} | Category: ${item.category} | Price: ${item.priceFrw.toLocaleString("en-US")} FRW | Stock: ${item.stock} available | Specs: ${specsStr} | Summary: ${item.description}`;
+          const summary = item.description ? ` | ${item.description.slice(0, 90)}` : "";
+          return `- ${item.name} (${item.brand}, ${item.category}) | ${item.priceFrw.toLocaleString("en-US")} FRW | stock ${item.stock}${topSpecs ? ` | ${topSpecs}` : ""}${summary}`;
         })
         .join("\n");
 
@@ -2398,7 +2401,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
           contents: messages,
           config: {
             systemInstruction,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            maxOutputTokens: 800,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           },
         });
 

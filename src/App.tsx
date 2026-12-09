@@ -377,13 +377,8 @@ export default function App() {
           selectedCategory={selectedCategory}
           categories={categoryNames}
           currentUser={currentUser}
-          canAccessAdmin={canAccessAdmin}
           onOpenCart={() => setCartOpen(true)}
           onNavigateStore={handleNavigateStore}
-          onToggleAdmin={() => {
-            if (!canAccessAdmin) { setAuthOpen(true); return; }
-            setActiveView((prev) => (prev === "admin" ? "storefront" : "admin"));
-          }}
           onOpenAuth={() => setAuthOpen(true)}
           onOpenAccount={() => { if (currentUser) setActiveView("account"); else setAuthOpen(true); }}
           onLogout={() => void handleLogout()}

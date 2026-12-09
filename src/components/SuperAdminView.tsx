@@ -943,7 +943,7 @@ export function SuperAdminView({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Nikon D850 DSLR Body"
+                  placeholder="Product name"
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                 />
               </div>
@@ -962,7 +962,7 @@ export function SuperAdminView({
                     required
                     value={brand}
                     onChange={(e) => setBrand(e.target.value)}
-                    placeholder="e.g. Nikon"
+                    placeholder="Brand"
                     className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                   />
                 </div>
@@ -1482,7 +1482,7 @@ export function SuperAdminView({
                   required
                   value={userName}
                   onChange={(e) => setUserName(e.target.value)}
-                  placeholder="e.g. Kevin Ntagere"
+                  placeholder="Full name"
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                 />
               </div>
@@ -1612,7 +1612,7 @@ export function SuperAdminView({
                           required
                           value={userShopName}
                           onChange={(e) => setUserShopName(e.target.value)}
-                          placeholder="e.g. Kigali Camera House"
+                          placeholder="Store name"
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                         />
                       </div>
@@ -1628,7 +1628,7 @@ export function SuperAdminView({
                           type="text"
                           value={userBusinessType}
                           onChange={(e) => setUserBusinessType(e.target.value)}
-                          placeholder="e.g. Cameras & Electronics"
+                          placeholder="Business category"
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                         />
                       </div>
@@ -1645,7 +1645,7 @@ export function SuperAdminView({
                           required
                           value={userLocation}
                           onChange={(e) => setUserLocation(e.target.value)}
-                          placeholder="e.g. KN 4 Ave, Kigali City Center"
+                          placeholder="Street, area, city"
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                         />
                       </div>
@@ -2035,7 +2035,7 @@ export function SuperAdminView({
                   type="text"
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value)}
-                  placeholder="e.g. Drones & Gimbals"
+                  placeholder="Category name"
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5500]"
                 />
               </div>

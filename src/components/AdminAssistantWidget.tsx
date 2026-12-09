@@ -76,7 +76,7 @@ export function AdminAssistantWidget() {
     try {
       const historyPayload = nextMessages
         .filter((m) => m.id !== "welcome")
-        .slice(0, -1)
+        .slice(-7, -1)
         .map((m) => ({ role: m.role, text: m.text }));
 
       const data = await askAssistant({

@@ -61,19 +61,21 @@ export function ShoppingAssistantWidget({ products }: ShoppingAssistantWidgetPro
     try {
       const historyPayload = nextMessages
         .filter((m) => m.id !== "welcome")
-        .slice(0, -1)
+        .slice(-7, -1)
         .map((m) => ({ role: m.role, text: m.text }));
 
-      const catalogPayload = products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        brand: p.brand,
-        category: p.category,
-        priceFrw: p.priceFrw,
-        stock: p.stock,
-        description: p.description,
-        specs: p.specs,
-      }));
+      const catalogPayload = products
+        .filter((p) => p.stock > 0)
+        .slice(0, 30)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          brand: p.brand,
+          category: p.category,
+          priceFrw: p.priceFrw,
+          stock: p.stock,
+          description: "",
+        }));
 
       const data = await askAssistant({
         mode: "storefront",
