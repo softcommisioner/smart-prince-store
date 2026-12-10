@@ -14,6 +14,8 @@ interface HeaderProps {
   onNavigateStore: (category?: string, anchorId?: string) => void;
   onOpenAuth: () => void;
   onOpenAccount: () => void;
+  onOpenServices: () => void;
+  onOpenPaymentMethods: () => void;
   onLogout: () => void;
 }
 
@@ -27,6 +29,8 @@ export function Header({
   onNavigateStore,
   onOpenAuth,
   onOpenAccount,
+  onOpenServices,
+  onOpenPaymentMethods,
   onLogout,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -55,7 +59,7 @@ export function Header({
           {/* Zone 2: Concise Single-Line Top Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300"
+            className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-medium text-slate-300"
           >
             <button
               type="button"
@@ -84,6 +88,20 @@ export function Header({
               className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Delivery
+            </button>
+            <button
+              type="button"
+              onClick={onOpenServices}
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Our Services
+            </button>
+            <button
+              type="button"
+              onClick={onOpenPaymentMethods}
+              className="hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Payment Method
             </button>
           </nav>
 
@@ -120,7 +138,7 @@ export function Header({
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
-              className="md:hidden p-2 text-slate-200 hover:text-white rounded-lg border border-white/15 cursor-pointer"
+              className="lg:hidden p-2 text-slate-200 hover:text-white rounded-lg border border-white/15 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -179,7 +197,7 @@ export function Header({
 
       {/* Mobile Dropdown Navigation */}
       {mobileMenuOpen && (
-        <div className="md:hidden bg-[#0F172A] text-white border-b border-white/10 px-4 py-3 flex flex-col gap-1">
+        <div className="lg:hidden bg-[#0F172A] text-white border-b border-white/10 px-4 py-3 flex flex-col gap-1">
           <button
             type="button"
             onClick={() => handleLink("All", "catalog-section")}
@@ -203,6 +221,20 @@ export function Header({
             className="text-left py-2.5 px-2 text-sm font-medium text-slate-200 hover:text-white"
           >
             Local Delivery
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMobileMenuOpen(false); onOpenServices(); }}
+            className="text-left py-2.5 px-2 text-sm font-medium text-slate-200 hover:text-white"
+          >
+            Our Services
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMobileMenuOpen(false); onOpenPaymentMethods(); }}
+            className="text-left py-2.5 px-2 text-sm font-medium text-slate-200 hover:text-white"
+          >
+            Payment Method
           </button>
           {currentUser ? (
             <>

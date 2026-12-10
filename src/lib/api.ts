@@ -132,12 +132,14 @@ export interface NewOrderInput {
 }
 
 export interface NewRentalInput {
-  productId: string;
+  productId?: string;
+  equipment?: string;
   customerName: string;
   phone: string;
   email?: string;
   startDate: string;
-  endDate: string;
+  endDate?: string;
+  durationDays?: number;
   notes?: string;
 }
 
@@ -546,9 +548,38 @@ export async function fetchSellerPaymentDetails(ids: string[]): Promise<SellerPa
 }
 
 export async function updateMyPaymentDetails(paymentDetails: PaymentDetails): Promise<AuthUser> {
-  const data = await request<{ user: AuthUser }>("/api/my/payment", {
+  const data = await request<{ user: AuthUser }>("/api/auth/profile", {
     method: "PATCH",
     body: JSON.stringify({ paymentDetails }),
   });
   return data.user;
+}
+
+export interface UpdateProfileInput {
+  name?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  shopName?: string;
+  businessType?: string;
+  paymentDetails?: PaymentDetails;
+}
+
+export async function updateMyProfile(input: UpdateProfileInput): Promise<AuthUser> {
+  const data = await request<{ user: AuthUser }>("/api/auth/profile", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+  return data.user;
+}
+
+export async function changeMyPassword(input: {
+  currentPassword: string;
+  newPassword: string;
+  confirmNewPassword: string;
+}): Promise<void> {
+  await request<{ ok: boolean }>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

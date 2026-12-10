@@ -1,4 +1,4 @@
-import { Package, Camera, LogOut, Store, Plus, Loader2, CreditCard, Save } from "lucide-react";
+import { Package, Camera, LogOut, Store, Plus, Loader2, CreditCard, Save, UserCircle, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   createMyProduct,
@@ -6,6 +6,8 @@ import {
   fetchMyOrders,
   fetchMyRentals,
   updateMyPaymentDetails,
+  updateMyProfile,
+  changeMyPassword,
 } from "../lib/api";
 import type { AuthUser, Order, Product, RentalRequest } from "../types/store";
 import { formatFrw } from "../data/catalog";
@@ -23,14 +25,15 @@ interface Props {
   onLogout: () => void;
   onBack: () => void;
   onProductCreated: (p: Product) => void;
+  onUserUpdated: (u: AuthUser) => void;
 }
 
-export function AccountView({ user, onLogout, onBack, onProductCreated }: Props) {
+export function AccountView({ user, onLogout, onBack, onProductCreated, onUserUpdated }: Props) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [rentals, setRentals] = useState<RentalRequest[]>([]);
   const [myProducts, setMyProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"orders" | "rentals" | "listings" | "payout">("orders");
+  const [tab, setTab] = useState<"orders" | "rentals" | "listings" | "payout" | "profile">("orders");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -40,6 +43,22 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [paymentMsg, setPaymentMsg] = useState<string | null>(null);
   const [paymentErr, setPaymentErr] = useState<string | null>(null);
+  const [profileName, setProfileName] = useState(user.name || "");
+  const [profileEmail, setProfileEmail] = useState(user.email || "");
+  const [profilePhone, setProfilePhone] = useState(user.phone || "");
+  const [profileLocation, setProfileLocation] = useState(user.location || "");
+  const [profileShopName, setProfileShopName] = useState(user.shopName || "");
+  const [profileBusinessType, setProfileBusinessType] = useState(user.businessType || "");
+  const [profilePaymentForm, setProfilePaymentForm] = useState<PaymentFormValue>(() => paymentDetailsToForm(user.paymentDetails));
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [profileErr, setProfileErr] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState<string | null>(null);
+  const [passwordErr, setPasswordErr] = useState<string | null>(null);
   // quick listing form
   const [name, setName] = useState(""); const [brand, setBrand] = useState(""); const [category, setCategory] = useState("Cameras");
   const [price, setPrice] = useState(""); const [stock, setStock] = useState("1"); const [desc, setDesc] = useState("");
@@ -65,6 +84,13 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
 
   useEffect(() => {
     setPaymentForm(paymentDetailsToForm(user.paymentDetails));
+    setProfileName(user.name || "");
+    setProfileEmail(user.email || "");
+    setProfilePhone(user.phone || "");
+    setProfileLocation(user.location || "");
+    setProfileShopName(user.shopName || "");
+    setProfileBusinessType(user.businessType || "");
+    setProfilePaymentForm(paymentDetailsToForm(user.paymentDetails));
   }, [user]);
 
   const submitPayment = async (e: React.FormEvent) => {
@@ -77,12 +103,67 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
     }
     setPaymentSaving(true);
     try {
-      await updateMyPaymentDetails(paymentFormToDetails(paymentForm));
+      const updated = await updateMyPaymentDetails(paymentFormToDetails(paymentForm));
+      onUserUpdated(updated);
       setPaymentMsg("Payout details saved. Buyers now see these details at checkout.");
     } catch (e: any) {
       setPaymentErr(e?.message || "Could not save payout details.");
     } finally {
       setPaymentSaving(false);
+    }
+  };
+
+  const submitProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileErr(null);
+    setProfileMsg(null);
+    if (user.role === "seller" && !isPaymentFormValid(profilePaymentForm)) {
+      setProfileErr("Add a complete bank account or a mobile money number with the registered name.");
+      return;
+    }
+    setProfileSaving(true);
+    try {
+      const updated = await updateMyProfile({
+        name: profileName,
+        email: profileEmail,
+        phone: profilePhone,
+        location: profileLocation,
+        shopName: profileShopName,
+        businessType: profileBusinessType,
+        ...(user.role === "seller" ? { paymentDetails: paymentFormToDetails(profilePaymentForm) } : {}),
+      });
+      onUserUpdated(updated);
+      setProfileMsg("Profile updated successfully.");
+    } catch (e: any) {
+      setProfileErr(e?.message || "Could not update profile.");
+    } finally {
+      setProfileSaving(false);
+    }
+  };
+
+  const submitPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordErr(null);
+    setPasswordMsg(null);
+    if (newPassword.length < 4) {
+      setPasswordErr("New password must be at least 4 characters.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordErr("New password and confirmation do not match.");
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      await changeMyPassword({ currentPassword, newPassword, confirmNewPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setPasswordMsg("Password changed successfully.");
+    } catch (e: any) {
+      setPasswordErr(e?.message || "Could not change password.");
+    } finally {
+      setPasswordSaving(false);
     }
   };
 
@@ -119,6 +200,7 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
         <button onClick={() => setTab("rentals")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${tab==='rentals'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}>My Rentals</button>
         {(user.role==='seller' || user.role==='super_admin') && <button onClick={() => setTab("listings")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer ${tab==='listings'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}>My Listings</button>}
         {user.role==='seller' && <button onClick={() => setTab("payout")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${tab==='payout'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}><CreditCard className="w-4 h-4" />Payout Details</button>}
+        <button onClick={() => setTab("profile")} className={`px-4 py-2 text-sm font-medium rounded-lg cursor-pointer inline-flex items-center gap-1.5 ${tab==='profile'?'bg-slate-900 text-white':'bg-white border border-slate-200 text-slate-700'}`}><UserCircle className="w-4 h-4" />My Profile</button>
       </div>
 
       {loading ? <div className="flex items-center gap-2 text-slate-500 text-sm"><Loader2 className="w-4 h-4 animate-spin" />Loading...</div> : (
@@ -243,6 +325,51 @@ export function AccountView({ user, onLogout, onBack, onProductCreated }: Props)
                   registration to avoid failed transfers.
                 </p>
               </div>
+            </div>
+          )}
+
+          {tab === "profile" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <form onSubmit={submitProfile} className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit">
+                <div>
+                  <h2 className="font-semibold text-slate-900 flex items-center gap-2"><UserCircle className="w-4 h-4 text-[#FF5500]" />My Profile</h2>
+                  <p className="text-xs text-slate-500 mt-1">Update your account contact details.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block"><span className="text-xs font-medium text-slate-600">Full name</span><input value={profileName} onChange={(e)=>setProfileName(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" required /></label>
+                  <label className="block"><span className="text-xs font-medium text-slate-600">Email</span><input value={profileEmail} onChange={(e)=>setProfileEmail(e.target.value)} type="email" className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" required /></label>
+                  <label className="block"><span className="text-xs font-medium text-slate-600">Phone / WhatsApp</span><input value={profilePhone} onChange={(e)=>setProfilePhone(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" required /></label>
+                  <label className="block"><span className="text-xs font-medium text-slate-600">Address / Location</span><input value={profileLocation} onChange={(e)=>setProfileLocation(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" placeholder="Kigali, Rwanda" /></label>
+                </div>
+                {user.role === "seller" && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block"><span className="text-xs font-medium text-slate-600">Shop name</span><input value={profileShopName} onChange={(e)=>setProfileShopName(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" /></label>
+                      <label className="block"><span className="text-xs font-medium text-slate-600">Business type</span><input value={profileBusinessType} onChange={(e)=>setProfileBusinessType(e.target.value)} className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" /></label>
+                    </div>
+                    <div className="border-t border-slate-200 pt-4">
+                      <p className="text-sm font-semibold text-slate-900 mb-2">Payout details</p>
+                      <PaymentDetailsFields value={profilePaymentForm} onChange={setProfilePaymentForm} disabled={profileSaving} />
+                    </div>
+                  </>
+                )}
+                {profileErr && <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">{profileErr}</p>}
+                {profileMsg && <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">{profileMsg}</p>}
+                <button type="submit" disabled={profileSaving} className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-[#FF5500] hover:bg-[#E04800] text-white text-sm font-semibold rounded-lg disabled:opacity-60 cursor-pointer"><Save className="w-4 h-4" />{profileSaving ? "Saving..." : "Save Profile"}</button>
+              </form>
+
+              <form onSubmit={submitPassword} className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4 h-fit">
+                <div>
+                  <h2 className="font-semibold text-slate-900 flex items-center gap-2"><KeyRound className="w-4 h-4 text-[#FF5500]" />Change Password</h2>
+                  <p className="text-xs text-slate-500 mt-1">Verify your current password before setting a new one.</p>
+                </div>
+                <label className="block"><span className="text-xs font-medium text-slate-600">Current password</span><input value={currentPassword} onChange={(e)=>setCurrentPassword(e.target.value)} type="password" className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" required /></label>
+                <label className="block"><span className="text-xs font-medium text-slate-600">New password</span><input value={newPassword} onChange={(e)=>setNewPassword(e.target.value)} type="password" className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" required /></label>
+                <label className="block"><span className="text-xs font-medium text-slate-600">Confirm new password</span><input value={confirmNewPassword} onChange={(e)=>setConfirmNewPassword(e.target.value)} type="password" className="mt-1 w-full px-3 py-2.5 text-sm border border-slate-200 rounded-lg" required /></label>
+                {passwordErr && <p className="text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">{passwordErr}</p>}
+                {passwordMsg && <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">{passwordMsg}</p>}
+                <button type="submit" disabled={passwordSaving} className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-lg disabled:opacity-60 cursor-pointer"><KeyRound className="w-4 h-4" />{passwordSaving ? "Updating..." : "Change Password"}</button>
+              </form>
             </div>
           )}
         </>

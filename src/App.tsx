@@ -10,7 +10,8 @@ import { ShoppingAssistantWidget } from "./components/ShoppingAssistantWidget";
 import { SuperAdminView } from "./components/SuperAdminView";
 import { AuthModal } from "./components/AuthModal";
 import { AccountView } from "./components/AccountView";
-import { CctvSupportSection } from "./components/CctvSupportSection";
+import { PaymentMethodsModal } from "./components/PaymentMethodsModal";
+import { ServiceRequestModal, type ServiceStep } from "./components/ServiceRequestModal";
 import {
   createCategory,
   createOrder,
@@ -104,6 +105,11 @@ export default function App() {
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const [serviceModal, setServiceModal] = useState<{ open: boolean; step: ServiceStep }>({
+    open: false,
+    step: "select",
+  });
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -381,6 +387,8 @@ export default function App() {
           onNavigateStore={handleNavigateStore}
           onOpenAuth={() => setAuthOpen(true)}
           onOpenAccount={() => { if (currentUser) setActiveView("account"); else setAuthOpen(true); }}
+          onOpenServices={() => setServiceModal({ open: true, step: "select" })}
+          onOpenPaymentMethods={() => setPaymentModalOpen(true)}
           onLogout={() => void handleLogout()}
         />
       )}
@@ -390,6 +398,7 @@ export default function App() {
           <SuperAdminView
             products={products}
             orders={orders}
+            rentals={rentals}
             categories={categories}
             store={store}
             isAuthenticated={adminAuthenticated}
@@ -401,6 +410,7 @@ export default function App() {
             onDeleteProduct={handleDeleteProduct}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onDeleteOrder={handleDeleteOrder}
+            onUpdateRentalStatus={handleUpdateRentalStatus}
             onAddCategory={handleAddCategory}
             onUpdateCategory={handleUpdateCategory}
             onDeleteCategory={handleDeleteCategory}
@@ -411,6 +421,7 @@ export default function App() {
             onLogout={() => void handleLogout()}
             onBack={() => setActiveView("storefront")}
             onProductCreated={(p) => setProducts((prev) => [normalizeProduct(p), ...prev.filter((x) => x.id !== p.id)])}
+            onUserUpdated={(u) => setCurrentUser(u)}
           />
         ) : (
           <>
@@ -433,8 +444,6 @@ export default function App() {
             />
 
             <LocalDeliverySection />
-
-            <CctvSupportSection />
           </>
         )}
       </main>
@@ -455,6 +464,10 @@ export default function App() {
         product={activeProduct}
         onClose={() => setActiveProduct(null)}
         onAddToCart={handleAddToCart}
+        onRequestCctvSupport={() => {
+          setActiveProduct(null);
+          setServiceModal({ open: true, step: "cctv" });
+        }}
       />
 
       <CartDrawer
@@ -469,6 +482,17 @@ export default function App() {
       {activeView !== "admin" && <ShoppingAssistantWidget products={products} />}
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuth={handleAuth} />
+
+      <ServiceRequestModal
+        open={serviceModal.open}
+        initialStep={serviceModal.step}
+        onClose={() => setServiceModal({ open: false, step: "select" })}
+      />
+
+      <PaymentMethodsModal
+        open={paymentModalOpen}
+        onClose={() => setPaymentModalOpen(false)}
+      />
     </div>
   );
 }

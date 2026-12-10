@@ -1,25 +1,5 @@
 ﻿import { MapPin, Phone, Mail, Clock } from "lucide-react";
-import {
-  DEFAULT_STORE_PAYMENT_DETAILS,
-  STORE_BUSINESS_NAME,
-  STORE_BUSINESS_TAGLINE,
-  STORE_INFO,
-  STORE_PAYMENT_EMAIL,
-  STORE_PAYMENT_PHONE,
-} from "../data/catalog";
-import { PaymentDetailsPanel, type PaymentDetailGroup } from "./PaymentDetailsPanel";
-
-const MAIN_STORE_PAYMENT_GROUP: PaymentDetailGroup = {
-  id: "main-store",
-  title: STORE_INFO.name,
-  subtitle: "Main store bank transfer & mobile money details",
-  paymentDetails: DEFAULT_STORE_PAYMENT_DETAILS,
-  isDefaultStore: true,
-  businessName: STORE_BUSINESS_NAME,
-  tagline: STORE_BUSINESS_TAGLINE,
-  contactPhone: STORE_PAYMENT_PHONE,
-  contactEmail: STORE_PAYMENT_EMAIL,
-};
+import { STORE_INFO } from "../data/catalog";
 
 export function LocalDeliverySection() {
   return (
@@ -74,31 +54,7 @@ export function LocalDeliverySection() {
             </div>
           </div>
         </div>
-
-        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5">
-            <p className="text-xs font-semibold tracking-[0.16em] uppercase text-[#FF5500] mb-2">
-              Payment Info
-            </p>
-            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mb-2">
-              Pay by bank transfer or mobile money.
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Use the official {STORE_BUSINESS_NAME} accounts below for main-store orders. Tap copy
-              on any account number, then send us the transfer receipt on WhatsApp. Items from
-              independent sellers show that seller's own payout details at checkout.
-            </p>
-          </div>
-          <div className="lg:col-span-7">
-            <PaymentDetailsPanel
-              groups={[MAIN_STORE_PAYMENT_GROUP]}
-              heading="Official Store Accounts"
-              description="Bank transfer details for Kigali Security Cameras Ltd."
-            />
-          </div>
-        </div>
       </div>
     </section>
   );
 }
-

@@ -6,9 +6,9 @@ import {
   CreditCard,
   Mail,
   MessageCircle,
-  Smartphone,
 } from "lucide-react";
 import type { PaymentDetails } from "../types/store";
+import { BankLogo, bankKeyFromName } from "./BankLogos";
 
 export interface PaymentDetailGroup {
   id: string;
@@ -120,23 +120,29 @@ function GroupCard({ group }: { group: PaymentDetailGroup }) {
         <div className="mt-3 space-y-2">
           {banks.map((bank, index) => (
             <div key={`${group.id}-bank-${index}`} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 px-3 py-1.5">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-white/90 break-words">
-                  {bank.bankName}
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5">
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <BankLogo
+                    bank={bankKeyFromName(bank.bankName)}
+                    className="w-6 h-6 shrink-0"
+                  />
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-800 break-words">
+                    {bank.bankName}
+                  </span>
                 </span>
-                <span className="text-[10px] text-white/60">{bank.accountName}</span>
+                <span className="text-[10px] text-slate-500 shrink-0">{bank.accountName}</span>
               </div>
               <CopyValue label="Account number" value={bank.accountNumber} />
             </div>
           ))}
           {momo && (
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2 rounded-lg bg-amber-500 px-3 py-1.5">
-                <Smartphone className="w-3.5 h-3.5 text-white" />
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-white">
+              <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5">
+                <BankLogo bank="momo" className="w-6 h-6 shrink-0" />
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-900">
                   {momo.provider}
                 </span>
-                <span className="ml-auto text-[10px] text-white/80">{momo.accountName}</span>
+                <span className="ml-auto text-[10px] text-slate-600">{momo.accountName}</span>
               </div>
               <CopyValue label="Mobile money number" value={momo.number} />
             </div>

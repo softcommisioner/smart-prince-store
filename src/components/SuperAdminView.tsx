@@ -5,6 +5,7 @@
   FolderPlus,
   ImagePlus,
   Image as ImageIcon,
+  KeyRound,
   Lock,
   LogOut,
   MapPin,
@@ -16,6 +17,7 @@
   ShieldCheck,
   Store,
   Trash2,
+  UserCircle,
   UserPlus,
   Users,
   Wrench,
@@ -32,6 +34,8 @@ import {
   loginAdmin,
   updateAdminUser,
   updateCctvRequest,
+  updateMyProfile,
+  changeMyPassword,
   type AdminSellerType,
   type AdminUserRecord,
   type CategoryRecord,
@@ -65,6 +69,8 @@ interface SuperAdminViewProps {
   categories: CategoryRecord[];
   store: StoreRecord | null;
   isAuthenticated: boolean;
+  currentUser?: import("../types/store").AuthUser | null;
+  onUserUpdated?: (user: import("../types/store").AuthUser) => void;
   onLoginSuccess: () => void;
   onLogout: () => void;
   onBackToStore: () => void;
@@ -150,7 +156,7 @@ export function SuperAdminView({
   const [adminEmail, setAdminEmail] = useState("iceprinceempire@gmail.com");
 
   const [activeTab, setActiveTab] = useState<
-    "inventory" | "orders" | "cctv" | "categories" | "users"
+    "inventory" | "orders" | "cctv" | "categories" | "users" | "profile"
   >("inventory");
 
   // Add / edit product form state
@@ -173,6 +179,22 @@ export function SuperAdminView({
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+
+  // Super admin self-profile
+  const [myName, setMyName] = useState("");
+  const [myEmail, setMyEmail] = useState("");
+  const [myPhone, setMyPhone] = useState("");
+  const [myLocation, setMyLocation] = useState("");
+  const [myShopName, setMyShopName] = useState("");
+  const [myCurrentPassword, setMyCurrentPassword] = useState("");
+  const [myNewPassword, setMyNewPassword] = useState("");
+  const [myConfirmPassword, setMyConfirmPassword] = useState("");
+  const [myProfileMsg, setMyProfileMsg] = useState<string | null>(null);
+  const [myProfileErr, setMyProfileErr] = useState<string | null>(null);
+  const [myPasswordMsg, setMyPasswordMsg] = useState<string | null>(null);
+  const [myPasswordErr, setMyPasswordErr] = useState<string | null>(null);
+  const [myProfileSaving, setMyProfileSaving] = useState(false);
+  const [myPasswordSaving, setMyPasswordSaving] = useState(false);
 
   // Category form state
   const [newCategory, setNewCategory] = useState("");
@@ -327,6 +349,57 @@ export function SuperAdminView({
     setRentalPricePerDayFrw("");
     setRentalDepositFrw("");
   };
+  const handleMyProfileSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setMyProfileErr(null);
+    setMyProfileMsg(null);
+    setMyProfileSaving(true);
+    try {
+      const updated = await updateMyProfile({
+        name: myName,
+        email: myEmail,
+        phone: myPhone,
+        location: myLocation,
+      });
+      if (updated?.email) setAdminEmail(updated.email);
+      setMyProfileMsg("Super Admin profile updated successfully.");
+    } catch (err) {
+      setMyProfileErr(err instanceof Error ? err.message : "Could not update profile.");
+    } finally {
+      setMyProfileSaving(false);
+    }
+  };
+
+  const handleMyPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setMyPasswordErr(null);
+    setMyPasswordMsg(null);
+    if (myNewPassword.length < 4) {
+      setMyPasswordErr("New password must be at least 4 characters.");
+      return;
+    }
+    if (myNewPassword !== myConfirmPassword) {
+      setMyPasswordErr("New password and confirmation do not match.");
+      return;
+    }
+    setMyPasswordSaving(true);
+    try {
+      await changeMyPassword({
+        currentPassword: myCurrentPassword,
+        newPassword: myNewPassword,
+        confirmNewPassword: myConfirmPassword,
+      });
+      setMyCurrentPassword("");
+      setMyNewPassword("");
+      setMyConfirmPassword("");
+      setMyPasswordMsg("Password changed successfully.");
+    } catch (err) {
+      setMyPasswordErr(err instanceof Error ? err.message : "Could not change password.");
+    } finally {
+      setMyPasswordSaving(false);
+    }
+  };
+
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -893,6 +966,19 @@ export function SuperAdminView({
         >
           Users Management ({adminUsers.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("profile")}
+          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+            activeTab === "profile"
+              ? "bg-slate-900 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <UserCircle className="w-4 h-4" />
+          <span>My Profile</span>
+        </button>
+
       </div>
 
       {activeTab === "inventory" ? (

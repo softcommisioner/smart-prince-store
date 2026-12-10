@@ -1360,35 +1360,62 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     asyncHandler(async (req, res) => {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const productId = asString(body.productId);
+      const equipment = asString(body.equipment || body.productName);
       const customerName = asString(body.customerName);
       const phone = asString(body.phone).replace(/\s+/g, "");
       const email = asString(body.email);
       const startDate = asString(body.startDate);
-      const endDate = asString(body.endDate);
+      const endDateInput = asString(body.endDate);
+      const requestedDuration = Math.round(asNumber(body.durationDays, 0));
       const notes = asString(body.notes).slice(0, 1000);
 
-      if (!productId) throw new HttpError(400, "Product is required.");
       if (customerName.length < 2) throw new HttpError(400, "Please provide your full name.");
       if (phone.length < 9) throw new HttpError(400, "Please provide a valid phone number.");
-      if (!startDate || !endDate) throw new HttpError(400, "Start and end dates are required.");
+      if (!productId && equipment.length < 2) {
+        throw new HttpError(400, "Please specify the camera or equipment you need.");
+      }
+      if (!startDate) throw new HttpError(400, "Rental start date is required.");
 
       const start = new Date(startDate + "T00:00:00Z");
-      const end = new Date(endDate + "T00:00:00Z");
-      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
-        throw new HttpError(400, "Invalid rental dates.");
+      if (Number.isNaN(start.getTime())) throw new HttpError(400, "Invalid rental start date.");
+
+      let durationDays = 0;
+      if (requestedDuration >= 1) {
+        durationDays = requestedDuration;
+      } else if (endDateInput) {
+        const end = new Date(endDateInput + "T00:00:00Z");
+        if (Number.isNaN(end.getTime())) throw new HttpError(400, "Invalid rental dates.");
+        durationDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+      } else {
+        throw new HttpError(400, "Rental duration or end date is required.");
       }
-      const durationDays = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
       if (durationDays < 1) throw new HttpError(400, "End date must be on or after start date.");
       if (durationDays > 90) throw new HttpError(400, "Rental duration cannot exceed 90 days.");
+      const endDate = new Date(start.getTime() + (durationDays - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10);
 
-      const products = await getCollection(COLLECTIONS.products);
-      const product = await products.findOne({ id: productId });
-      if (!product) throw new HttpError(404, "Product not found.");
-      const offerType = String(product.offerType ?? "buy");
-      const rentalAvailable = Boolean(product.rentalAvailable) || offerType === "rent" || offerType === "both";
-      if (!rentalAvailable) throw new HttpError(400, "This product is not available for rent.");
-      const dailyRateFrw = Math.max(0, Math.round(asNumber(product.rentalPricePerDayFrw, 0)));
-      if (dailyRateFrw <= 0) throw new HttpError(400, "Rental price is not configured for this product.");
+      let productName = equipment || "Camera equipment";
+      let dailyRateFrw = 0;
+      let depositFrw = 0;
+      let resolvedProductId = productId || "custom-equipment";
+
+      if (productId) {
+        const products = await getCollection(COLLECTIONS.products);
+        const product = await products.findOne({ id: productId });
+        if (!product) throw new HttpError(404, "Product not found.");
+        const offerType = String(product.offerType ?? "buy");
+        const rentalAvailable =
+          Boolean(product.rentalAvailable) || offerType === "rent" || offerType === "both";
+        if (!rentalAvailable) throw new HttpError(400, "This product is not available for rent.");
+        dailyRateFrw = Math.max(0, Math.round(asNumber(product.rentalPricePerDayFrw, 0)));
+        if (dailyRateFrw <= 0) {
+          throw new HttpError(400, "Rental price is not configured for this product.");
+        }
+        productName = String(product.name ?? "Product");
+        depositFrw = Math.max(0, Math.round(asNumber(product.rentalDepositFrw, 0)));
+        resolvedProductId = productId;
+      }
 
       const rentals = await getCollection(COLLECTIONS.rentals);
       const count = await rentals.countDocuments();
@@ -1397,8 +1424,8 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
       const doc = {
         id,
         createdAt: new Date().toISOString(),
-        productId,
-        productName: String(product.name ?? "Product"),
+        productId: resolvedProductId,
+        productName,
         customerName,
         phone,
         email: email || (authUser ? String(authUser.email || "") : ""),
@@ -1408,13 +1435,16 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         durationDays,
         dailyRateFrw,
         totalFrw: dailyRateFrw * durationDays,
-        depositFrw: Math.max(0, Math.round(asNumber(product.rentalDepositFrw, 0))),
+        depositFrw,
         notes,
         status: "Pending" as const,
         updatedAt: new Date(),
       };
       await rentals.insertOne(doc);
-      void logActivity("rental.create", "rental", id, { productId, totalFrw: doc.totalFrw });
+      void logActivity("rental.create", "rental", id, {
+        productId: resolvedProductId,
+        totalFrw: doc.totalFrw,
+      });
       res.status(201).json({ rental: stripMongo(doc) });
     }),
   );
@@ -1790,6 +1820,135 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     }),
   );
 
+  app.patch(
+    "/api/auth/profile",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const users = await getCollection(COLLECTIONS.users);
+      const updates: Record<string, unknown> = {};
+
+      if (body.name !== undefined) {
+        const name = asString(body.name).trim();
+        if (name.length < 2) throw new HttpError(400, "Please enter your full name.");
+        updates.name = name;
+      }
+
+      if (body.email !== undefined) {
+        const email = asString(body.email).toLowerCase().trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          throw new HttpError(400, "Please enter a valid email address.");
+        }
+        if (email !== String(user.email || "").toLowerCase()) {
+          const dup = await users.findOne({ email });
+          if (dup) throw new HttpError(409, "An account with this email already exists.");
+        }
+        updates.email = email;
+      }
+
+      if (body.phone !== undefined) {
+        const phone = asString(body.phone).trim();
+        if (phone.replace(/\s+/g, "").length < 9) {
+          throw new HttpError(400, "Please enter a valid phone/WhatsApp number.");
+        }
+        updates.phone = phone;
+      }
+
+      if (body.location !== undefined) {
+        updates.location = asString(body.location).trim().slice(0, 160);
+      }
+      if (body.shopName !== undefined) {
+        updates.shopName = asString(body.shopName).trim().slice(0, 120);
+      }
+      if (body.businessType !== undefined) {
+        updates.businessType = asString(body.businessType).trim().slice(0, 120);
+      }
+
+      const accountType = accountTypeOf(user);
+      const paymentProvided =
+        body.paymentDetails !== undefined ||
+        body.bankName !== undefined ||
+        body.bankAccountNumber !== undefined ||
+        body.bankAccountName !== undefined ||
+        body.momoNumber !== undefined ||
+        body.momoAccountName !== undefined ||
+        body.momoProvider !== undefined;
+
+      if (paymentProvided) {
+        if (accountType !== "seller" && accountType !== "super_admin") {
+          throw new HttpError(403, "Only seller/admin accounts can update payout details.");
+        }
+        const details = paymentDetailsFromBody(body);
+        if (!hasValidPaymentDetails(details)) {
+          throw new HttpError(
+            400,
+            "Add at least one payout account: a bank account (bank, number, account name) or a mobile money number with account name.",
+          );
+        }
+        updates.paymentDetails = details;
+      }
+
+      if (Object.keys(updates).length === 0) {
+        throw new HttpError(400, "No profile changes were provided.");
+      }
+      updates.updatedAt = new Date();
+
+      const updated = await users.findOneAndUpdate(
+        { id: user.id },
+        { $set: updates },
+        { returnDocument: "after" },
+      );
+      if (!updated) throw new HttpError(404, "User not found.");
+
+      if (updates.paymentDetails && user.storeId && String(user.storeId) !== PRIMARY_STORE_ID) {
+        const stores = await getCollection(COLLECTIONS.stores);
+        await stores.updateOne(
+          { id: user.storeId },
+          { $set: { paymentDetails: updates.paymentDetails, updatedAt: new Date() } },
+        );
+      }
+
+      void logActivity("auth.profile_update", "user", String(user.id ?? ""), {
+        fields: Object.keys(updates),
+      });
+      res.json({ user: safeUser(updated) });
+    }),
+  );
+
+  app.post(
+    "/api/auth/change-password",
+    asyncHandler(async (req, res) => {
+      const user = await getAuthUser(req);
+      if (!user) throw new HttpError(401, "Not signed in.");
+
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const currentPassword = asString(body.currentPassword);
+      const newPassword = asString(body.newPassword);
+      const confirmNewPassword = asString(body.confirmNewPassword);
+
+      if (!currentPassword) throw new HttpError(400, "Current password is required.");
+      if (newPassword.length < 4) {
+        throw new HttpError(400, "New password must be at least 4 characters.");
+      }
+      if (newPassword !== confirmNewPassword) {
+        throw new HttpError(400, "New password and confirmation do not match.");
+      }
+      if (!verifyPassword(currentPassword, String(user.passwordHash ?? ""))) {
+        throw new HttpError(401, "Current password is incorrect.");
+      }
+
+      const users = await getCollection(COLLECTIONS.users);
+      await users.updateOne(
+        { id: user.id },
+        { $set: { passwordHash: hashPassword(newPassword), updatedAt: new Date() } },
+      );
+      void logActivity("auth.password_change", "user", String(user.id ?? ""));
+      res.json({ ok: true });
+    }),
+  );
+
   app.get(
     "/api/my/orders",
     asyncHandler(async (req, res) => {
@@ -2046,9 +2205,7 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
     }),
   );
 
-  app.patch(
-    "/api/admin/users/:id",
-    asyncHandler(async (req, res) => {
+  const patchAdminUserHandler = asyncHandler(async (req: Request, res: Response) => {
       const admin = requireAdmin(await getAuthUser(req));
       const body = (req.body ?? {}) as Record<string, unknown>;
       const users = await getCollection(COLLECTIONS.users);
@@ -2189,8 +2346,9 @@ export async function createApp(options?: { serveFrontend?: boolean }) {
         by: String(admin.id ?? admin.email ?? ""),
       });
       res.json({ user: adminUserView(updated, await storeLookup()) });
-    }),
-  );
+  });
+  app.patch("/api/admin/users/:id", patchAdminUserHandler);
+  app.patch("/api/users/:id", patchAdminUserHandler);
 
   app.delete(
     "/api/admin/users/:id",

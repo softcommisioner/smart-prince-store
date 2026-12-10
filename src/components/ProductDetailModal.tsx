@@ -9,9 +9,15 @@ interface ProductDetailModalProps {
   product: Product | null;
   onClose: () => void;
   onAddToCart: (product: Product, quantity: number) => void;
+  onRequestCctvSupport: () => void;
 }
 
-export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDetailModalProps) {
+export function ProductDetailModal({
+  product,
+  onClose,
+  onAddToCart,
+  onRequestCctvSupport,
+}: ProductDetailModalProps) {
   const [quantity, setQuantity] = useState(1);
   const [mode, setMode] = useState<"buy" | "rent">("buy");
   const [rentalName, setRentalName] = useState("");
@@ -118,12 +124,7 @@ export function ProductDetailModal({ product, onClose, onAddToCart }: ProductDet
                   camera or having setup issues?{" "}
                   <button
                     type="button"
-                    onClick={() => {
-                      onClose();
-                      window.setTimeout(() => {
-                        document.getElementById("cctv-support")?.scrollIntoView({ behavior: "smooth" });
-                      }, 80);
-                    }}
+                    onClick={onRequestCctvSupport}
                     className="font-semibold text-[#C2410C] underline underline-offset-2 cursor-pointer"
                   >
                     Book CCTV / camera support
